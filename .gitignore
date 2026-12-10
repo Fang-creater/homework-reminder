@@ -17,8 +17,3 @@ tools/_extracted_items.json
 bridge/items-raw.json
 *.zip
 dist/
-
-# 原始参考仓库（不随本项目上传）
-ddl--master/
-NextTodo-main/
-nimisora-homowork-notify-master/
