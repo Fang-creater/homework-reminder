@@ -1,0 +1,411 @@
+import Foundation
+import SwiftUI
+
+/// 网页数据源列表（sheet）：自动读取开关、数据源管理、立即读取。
+struct WebSourceListView: View {
+    private enum SourceSheet: Identifiable {
+        case login(WebSource)
+        case editor(WebSource?)
+
+        var id: String {
+            switch self {
+            case .login(let source): return "login.\(source.id.uuidString)"
+            case .editor(let source): return "editor.\(source?.id.uuidString ?? "new")"
+            }
+        }
+    }
+
+    @EnvironmentObject private var settings: AppSettings
+    @EnvironmentObject private var toastCenter: ToastCenter
+    @Environment(\.dismiss) private var dismiss
+
+    @ObservedObject private var sourceStore = WebSourceStore.shared
+    @ObservedObject private var sync = SyncCoordinator.shared
+
+    @State private var sheet: SourceSheet?
+
+    var body: some View {
+        VStack(spacing: 0) {
+            headerBar
+
+            ScrollView(showsIndicators: false) {
+                VStack(alignment: .leading, spacing: 14) {
+                    introBar
+                    autoSyncCard
+                    sourcesSection
+                }
+                .padding(.horizontal, Theme.pagePadding)
+                .padding(.top, 4)
+                .padding(.bottom, 28)
+            }
+
+            bottomBar
+        }
+        .background(Theme.bg.ignoresSafeArea())
+        .presentationDetents([.large])
+        .presentationDragIndicator(.visible)
+        .overlay {
+            ToastOverlay()
+        }
+        .sheet(item: $sheet) { item in
+            sheetContent(for: item)
+                .environmentObject(toastCenter)
+        }
+        .onChange(of: settings.autoSyncIntervalHours) { _ in
+            BackgroundSync.scheduleNext()
+        }
+        .onChange(of: settings.autoSyncEnabled) { isOn in
+            if isOn {
+                SyncCoordinator.shared.syncIfDue()
+                BackgroundSync.scheduleNext()
+            }
+        }
+    }
+
+    // MARK: - 顶部栏
+
+    private var headerBar: some View {
+        HStack {
+            Text("数据源")
+                .font(.system(size: 20, weight: .bold))
+                .foregroundColor(Theme.ink)
+
+            Spacer()
+
+            Button {
+                dismiss()
+            } label: {
+                Text("完成")
+                    .font(.system(size: 15, weight: .semibold))
+                    .foregroundColor(Theme.accent)
+            }
+            .buttonStyle(.plain)
+        }
+        .padding(.horizontal, Theme.pagePadding)
+        .padding(.top, 18)
+        .padding(.bottom, 10)
+    }
+
+    // MARK: - 顶部说明
+
+    private var introBar: some View {
+        HStack(alignment: .top, spacing: 10) {
+            Image(systemName: "lock.shield")
+                .font(.system(size: 16, weight: .medium))
+                .foregroundColor(Theme.accent)
+                .padding(.top, 1)
+
+            VStack(alignment: .leading, spacing: 3) {
+                Text("登录一次，之后每 \(settings.autoSyncIntervalHours) 小时自动读取")
+                    .font(.system(size: 14, weight: .semibold))
+                    .foregroundColor(Theme.ink)
+                    .fixedSize(horizontal: false, vertical: true)
+
+                Text("登录状态只保存在本机的网页数据里，不会上传账号密码。")
+                    .font(.system(size: 12, weight: .regular))
+                    .foregroundColor(Theme.ink2)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+
+            Spacer(minLength: 0)
+        }
+        .padding(12)
+        .background(
+            RoundedRectangle(cornerRadius: 14, style: .continuous)
+                .fill(Theme.accent.opacity(0.08))
+        )
+    }
+
+    // MARK: - 自动读取
+
+    private var autoSyncCard: some View {
+        Card(padding: 16) {
+            VStack(alignment: .leading, spacing: 12) {
+                Toggle(isOn: $settings.autoSyncEnabled) {
+                    VStack(alignment: .leading, spacing: 3) {
+                        Text("自动读取")
+                            .font(.system(size: 15, weight: .regular))
+                            .foregroundColor(Theme.ink)
+                        Text("打开 App 时检查，到期就在后台读取一次")
+                            .font(.system(size: 12, weight: .regular))
+                            .foregroundColor(Theme.ink2)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+                }
+                .tint(Theme.accent)
+
+                if settings.autoSyncEnabled {
+                    HStack(spacing: 8) {
+                        intervalOption(6)
+                        intervalOption(12)
+                        intervalOption(24)
+                    }
+                }
+
+                Text(autoSyncStatusText)
+                    .font(.system(size: 12, weight: .regular))
+                    .foregroundColor(Theme.ink3)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+        }
+    }
+
+    private func intervalOption(_ hours: Int) -> some View {
+        let selected = settings.autoSyncIntervalHours == hours
+        return Button {
+            withAnimation(.easeInOut(duration: 0.15)) {
+                settings.autoSyncIntervalHours = hours
+            }
+        } label: {
+            Text("\(hours) 小时")
+                .font(.system(size: 13, weight: .semibold))
+                .foregroundColor(selected ? Theme.accent : Theme.ink2)
+                .frame(maxWidth: .infinity)
+                .frame(height: 32)
+                .background(
+                    RoundedRectangle(cornerRadius: 9, style: .continuous)
+                        .fill(selected ? Theme.accent.opacity(0.10) : Theme.bg)
+                )
+                .overlay(
+                    RoundedRectangle(cornerRadius: 9, style: .continuous)
+                        .strokeBorder(selected ? Theme.accent : Color.clear, lineWidth: 1)
+                )
+                .contentShape(RoundedRectangle(cornerRadius: 9, style: .continuous))
+        }
+        .buttonStyle(.plain)
+    }
+
+    private var autoSyncStatusText: String {
+        if let last = settings.lastAutoSync {
+            return "上次读取：\(Formatting.deadlineText(last))"
+        }
+        return "还没自动读取过，登录数据源后到点会自动读取"
+    }
+
+    // MARK: - 数据源列表
+
+    @ViewBuilder
+    private var sourcesSection: some View {
+        if sourceStore.sources.isEmpty {
+            emptyState
+        } else {
+            VStack(alignment: .leading, spacing: 10) {
+                HStack {
+                    SectionHeader(title: "数据源")
+                    Spacer()
+                    Text("\(sourceStore.sources.count) 个")
+                        .font(.system(size: 12, weight: .regular))
+                        .foregroundColor(Theme.ink3)
+                }
+                .padding(.horizontal, 2)
+
+                ForEach(sourceStore.sources) { source in
+                    sourceRow(source)
+                }
+            }
+        }
+    }
+
+    private func sourceRow(_ source: WebSource) -> some View {
+        Card {
+            HStack(spacing: 10) {
+                Button {
+                    openLogin(source)
+                } label: {
+                    HStack(spacing: 10) {
+                        iconTile(source.kind)
+
+                        VStack(alignment: .leading, spacing: 3) {
+                            Text(source.name)
+                                .font(.system(size: 16, weight: .semibold))
+                                .foregroundColor(Theme.ink)
+                                .lineLimit(1)
+
+                            Text(source.statusText)
+                                .font(.system(size: 12.5, weight: .regular))
+                                .foregroundColor(statusColor(source))
+                                .lineLimit(1)
+                        }
+                        .frame(maxWidth: .infinity, alignment: .leading)
+
+                        Image(systemName: "chevron.right")
+                            .font(.system(size: 11, weight: .semibold))
+                            .foregroundColor(Theme.ink3)
+                    }
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+
+                Button {
+                    sheet = .editor(source)
+                } label: {
+                    Text("编辑")
+                        .font(.system(size: 12, weight: .medium))
+                        .foregroundColor(Theme.ink2)
+                        .padding(.horizontal, 10)
+                        .frame(height: 28)
+                        .background(Capsule(style: .continuous).fill(Theme.bg))
+                        .contentShape(Capsule(style: .continuous))
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel("编辑数据源")
+
+                Toggle(isOn: enabledBinding(source)) {
+                    EmptyView()
+                }
+                .labelsHidden()
+                .tint(Theme.accent)
+            }
+            .padding(.horizontal, 14)
+            .padding(.vertical, 12)
+        }
+    }
+
+    private func iconTile(_ kind: WebSourceKind) -> some View {
+        RoundedRectangle(cornerRadius: 10, style: .continuous)
+            .fill(kind.taskSource.chipBackground)
+            .frame(width: 38, height: 38)
+            .overlay(
+                Image(systemName: kind.symbolName)
+                    .font(.system(size: 16, weight: .medium))
+                    .foregroundColor(kind.taskSource.chipForeground)
+            )
+    }
+
+    private func statusColor(_ source: WebSource) -> Color {
+        if source.needsLogin { return Theme.warn }
+        if let error = source.lastError, !error.isEmpty { return Theme.danger }
+        return source.enabled ? Theme.ink2 : Theme.ink3
+    }
+
+    private func enabledBinding(_ source: WebSource) -> Binding<Bool> {
+        Binding(
+            get: {
+                sourceStore.sources.first(where: { $0.id == source.id })?.enabled ?? source.enabled
+            },
+            set: { newValue in
+                sourceStore.setEnabled(source.id, enabled: newValue)
+            }
+        )
+    }
+
+    private var emptyState: some View {
+        VStack(spacing: 10) {
+            Image(systemName: "globe")
+                .font(.system(size: 40, weight: .light))
+                .foregroundColor(Theme.ink3)
+                .padding(.bottom, 2)
+
+            Text("还没有数据源")
+                .font(.system(size: 17, weight: .semibold))
+                .foregroundColor(Theme.ink)
+
+            Text("加上微助教、企业微信课程平台或任意作业网页，登录一次后就能定时自动读取。")
+                .font(.system(size: 13, weight: .regular))
+                .foregroundColor(Theme.ink2)
+                .multilineTextAlignment(.center)
+                .lineSpacing(3)
+
+            Button {
+                sheet = .editor(nil)
+            } label: {
+                Text("添加数据源")
+                    .font(.system(size: 15, weight: .semibold))
+                    .foregroundColor(Theme.accent)
+            }
+            .buttonStyle(.plain)
+            .padding(.top, 2)
+        }
+        .frame(maxWidth: .infinity)
+        .padding(.horizontal, 24)
+        .padding(.vertical, 28)
+    }
+
+    // MARK: - 底部
+
+    private var canSyncNow: Bool {
+        !sync.isSyncing && !sourceStore.enabledSources.isEmpty
+    }
+
+    private var bottomBar: some View {
+        VStack(spacing: 8) {
+            Button(action: startSync) {
+                HStack(spacing: 8) {
+                    if sync.isSyncing {
+                        ProgressView()
+                            .controlSize(.small)
+                            .tint(Color.white)
+                    }
+                    Text(sync.isSyncing ? "读取中…" : "立即读取")
+                }
+            }
+            .buttonStyle(PrimaryButtonStyle(fill: canSyncNow ? Theme.accent : Theme.ink3))
+            .disabled(!canSyncNow)
+
+            Button {
+                sheet = .editor(nil)
+            } label: {
+                Text("添加数据源")
+                    .font(.system(size: 15, weight: .semibold))
+                    .foregroundColor(Theme.accent)
+                    .frame(maxWidth: .infinity)
+                    .frame(height: 36)
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+        }
+        .padding(.horizontal, Theme.pagePadding)
+        .padding(.top, 10)
+        .padding(.bottom, 10)
+        .background(Theme.bg)
+        .overlay(alignment: .top) {
+            HairlineDivider()
+        }
+    }
+
+    // MARK: - 动作
+
+    private func openLogin(_ source: WebSource) {
+        let hasURL = !source.url.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+        let hasSuggested = !source.kind.suggestedURL.isEmpty
+        if hasURL || hasSuggested {
+            sheet = .login(source)
+        } else {
+            // 还没有地址，先去编辑。
+            sheet = .editor(source)
+        }
+    }
+
+    private func startSync() {
+        guard !sync.isSyncing else { return }
+        SyncCoordinator.shared.syncNow { summary in
+            toastCenter.show(syncMessage(summary))
+        }
+    }
+
+    private func syncMessage(_ summary: SyncSummary) -> String {
+        if !summary.failed.isEmpty {
+            return "部分数据源需要重新登录"
+        }
+        if summary.totalImported > 0 {
+            return "已同步 \(summary.totalImported) 项"
+        }
+        return "没有新作业"
+    }
+
+    @ViewBuilder
+    private func sheetContent(for item: SourceSheet) -> some View {
+        switch item {
+        case .login(let source):
+            WebLoginView(source: source)
+        case .editor(let source):
+            WebSourceEditorView(mode: editorMode(for: source))
+        }
+    }
+
+    private func editorMode(for source: WebSource?) -> WebSourceEditorView.Mode {
+        guard let source else { return .create }
+        return .edit(source)
+    }
+}

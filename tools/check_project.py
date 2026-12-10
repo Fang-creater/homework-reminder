@@ -1,0 +1,192 @@
+#!/usr/bin/env python3
+"""在没有 Xcode 的机器上做一轮结构与语法体检。
+
+检查项：
+  1. Config/Info.plist 能否被 plistlib 解析
+  2. project.pbxproj 的括号是否平衡、关键 id 是否成对出现
+  3. 所有 .swift 文件的括号是否平衡（能抓出被截断的文件）
+  4. 工程里 pbxproj 引用的路径是否真实存在
+  5. 所有 JSON 是否合法
+"""
+from __future__ import annotations
+
+import json
+import pathlib
+import plistlib
+import re
+import sys
+
+ROOT = pathlib.Path(__file__).resolve().parent.parent
+IOS = ROOT / "ios" / "HomeworkReminder"
+SRC = IOS / "HomeworkReminder"
+
+failures: list[str] = []
+checks = 0
+
+
+def check(condition: bool, message: str) -> None:
+    global checks
+    checks += 1
+    if not condition:
+        failures.append(message)
+
+
+# 1. Info.plist
+plist_path = IOS / "Config" / "Info.plist"
+try:
+    with plist_path.open("rb") as handle:
+        plist = plistlib.load(handle)
+    check(True, "Info.plist")
+    check("CFBundleDisplayName" in plist, "Info.plist 缺少 CFBundleDisplayName")
+    check("CFBundleURLTypes" in plist, "Info.plist 缺少 CFBundleURLTypes")
+    check("BGTaskSchedulerPermittedIdentifiers" in plist, "Info.plist 缺少后台任务标识")
+    check("com.example.HomeworkReminder.refresh" in plist.get("BGTaskSchedulerPermittedIdentifiers", []),
+          "Info.plist 后台任务标识不一致")
+    check("UIBackgroundModes" in plist, "Info.plist 缺少 UIBackgroundModes")
+    check("fetch" in plist.get("UIBackgroundModes", []), "Info.plist 没有 fetch 后台模式")
+    check("NSAppTransportSecurity" in plist, "Info.plist 缺少 ATS 配置（校园网 http 页面可能打不开）")
+    schemes = plist["CFBundleURLTypes"][0]["CFBundleURLSchemes"]
+    check("homeworkreminder" in schemes, "URL scheme 不是 homeworkreminder")
+except Exception as error:  # noqa: BLE001
+    failures.append(f"Info.plist 解析失败: {error}")
+
+# 2. pbxproj
+pbx_path = IOS / "HomeworkReminder.xcodeproj" / "project.pbxproj"
+pbx = pbx_path.read_text(encoding="utf-8")
+check(pbx.count("{") == pbx.count("}"), f"pbxproj 花括号不平衡 {pbx.count('{')} vs {pbx.count('}')}")
+check(pbx.count("(") == pbx.count(")"), f"pbxproj 圆括号不平衡 {pbx.count('(')} vs {pbx.count(')')}")
+ids = set(re.findall(r"\bAA[0-9A-F]{22}\b", pbx))
+check(len(ids) >= 15, f"pbxproj 里的对象 id 太少（{len(ids)}）")
+check("rootObject = AA000000000000000000000A" in pbx, "pbxproj 缺少 rootObject")
+check("PBXFileSystemSynchronizedRootGroup" in pbx, "pbxproj 未使用文件系统同步分组")
+target_id = "AA0000000000000000000006"
+check(pbx.count(target_id) >= 3, "target id 引用次数异常")
+check("INFOPLIST_FILE = Config/Info.plist;" in pbx, "INFOPLIST_FILE 配置不对")
+check("PRODUCT_BUNDLE_IDENTIFIER = com.example.HomeworkReminder;" in pbx, "bundle id 配置不对")
+check("IPHONEOS_DEPLOYMENT_TARGET = 16.0;" in pbx, "部署目标不是 16.0")
+check(pbx_path.parent.joinpath("xcshareddata/xcschemes/HomeworkReminder.xcscheme").exists(), "缺少共享 scheme")
+
+# 3/4/5. Swift 与资源
+swift_files = sorted(SRC.rglob("*.swift"))
+check(len(swift_files) >= 20, f"Swift 文件数量偏少（{len(swift_files)}）")
+
+RAW_STRING_RE = re.compile(r'#"(?:[^"]|"(?!#))*"#')
+MULTILINE_RAW_RE = re.compile(r'#"""[\s\S]*?"""#')
+STRING_RE = re.compile(r'"(?:[^"\\\n]|\\.)*"')
+
+
+def strip_strings(text: str) -> str:
+    text = MULTILINE_RAW_RE.sub('""', text)
+    text = RAW_STRING_RE.sub('""', text)
+    return STRING_RE.sub('""', text)
+
+
+for path in swift_files:
+    text = path.read_text(encoding="utf-8")
+    code = strip_strings(text)
+    check(text.count("{") == text.count("}"), f"{path.name}: 花括号不平衡 {text.count('{')} vs {text.count('}')}")
+    check(code.count("(") == code.count(")"), f"{path.name}: 圆括号不平衡 {code.count('(')} vs {code.count(')')}")
+    check(text.strip().endswith("}"), f"{path.name}: 文件结尾不像是完整的类型定义")
+    check("\ufffd" not in text, f"{path.name}: 含替换字符（编码损坏）")
+
+for relative in [
+    "HomeworkReminder/App/HomeworkReminderApp.swift",
+    "HomeworkReminder/Models/Model.swift",
+    "HomeworkReminder/Models/Formatting.swift",
+    "HomeworkReminder/Core/AssignmentStore.swift",
+    "HomeworkReminder/Core/AppSettings.swift",
+    "HomeworkReminder/Core/ReminderEngine.swift",
+    "HomeworkReminder/Core/NotificationManager.swift",
+    "HomeworkReminder/Core/AssignmentParser.swift",
+    "HomeworkReminder/Core/BridgeSync.swift",
+    "HomeworkReminder/Core/DeepLinkRouter.swift",
+    "HomeworkReminder/Core/WebSource.swift",
+    "HomeworkReminder/Core/WebCaptureService.swift",
+    "HomeworkReminder/Core/AutoSync.swift",
+    "HomeworkReminder/Core/WebExtractor.swift",
+    "HomeworkReminder/Resources/extractor.js",
+    "HomeworkReminder/Views/Theme.swift",
+    "HomeworkReminder/Views/RootView.swift",
+    "HomeworkReminder/Views/AssignmentListView.swift",
+    "HomeworkReminder/Views/AssignmentRowView.swift",
+    "HomeworkReminder/Views/AssignmentDetailView.swift",
+    "HomeworkReminder/Views/AssignmentEditorView.swift",
+    "HomeworkReminder/Views/ImportView.swift",
+    "HomeworkReminder/Views/SettingsView.swift",
+    "HomeworkReminder/Assets.xcassets/AppIcon.appiconset/AppIcon-1024.png",
+    "HomeworkReminder/Assets.xcassets/AppIcon.appiconset/Contents.json",
+    "HomeworkReminder/Assets.xcassets/AccentColor.colorset/Contents.json",
+]:
+    check((IOS / relative).exists(), f"缺少文件 {relative}")
+
+for json_path in list(SRC.rglob("*.json")) + [ROOT / "bridge" / "assignments.json", ROOT / "bridge" / "sources.json"]:
+    try:
+        json.loads(json_path.read_text(encoding="utf-8"))
+    except Exception as error:  # noqa: BLE001
+        failures.append(f"{json_path.name}: JSON 非法 {error}")
+
+for relative in ["bridge/collector.py", "bridge/serve.py", "tools/parse_items.mjs", "tools/extractor_check.py",
+                 "tools/test_saved_page.py", "tools/bridge_check.py", "tools/run_all_checks.ps1",
+                 "docs/INSTALL_CN.md", "docs/TESTING.md", "docs/AUTO_FETCH.md",
+                 ".github/workflows/ios-unsigned-ipa.yml"]:
+    check((ROOT / relative).exists(), f"缺少文件 {relative}")
+
+runner = (ROOT / "tools" / "run_all_checks.ps1").read_text(encoding="utf-8", errors="replace")
+for marker in ["parser_check.mjs", "extractor_check.py", "parse_items.mjs", "bridge_check.py", "check_project.py"]:
+    check(marker in runner, f"一键测试脚本没有覆盖 {marker}")
+
+workflow = (ROOT / ".github" / "workflows" / "ios-unsigned-ipa.yml").read_text(encoding="utf-8")
+check("-scheme HomeworkReminder" in workflow, "CI 没有使用 HomeworkReminder scheme")
+check("HomeworkReminder-unsigned.ipa" in workflow, "CI 没有打包 ipa")
+check("CODE_SIGNING_ALLOWED=NO" in workflow, "CI 没有关闭代码签名")
+install_doc = (ROOT / "docs" / "INSTALL_CN.md").read_text(encoding="utf-8")
+check("Sideloadly" in install_doc, "安装文档缺少 Windows 侧载说明")
+check("数据源" in install_doc and "读取这一页" in install_doc, "安装文档缺少首次使用说明")
+
+extractor_js = (SRC / "Resources" / "extractor.js").read_text(encoding="utf-8")
+check("DATE_RE" in extractor_js, "extractor.js 缺少日期识别")
+check("JSON.stringify" in extractor_js, "extractor.js 没有返回 JSON")
+check("cardOf" in extractor_js, "extractor.js 缺少卡片收敛逻辑")
+
+web_extractor_swift = (SRC / "Core" / "WebExtractor.swift").read_text(encoding="utf-8")
+check("generate_extractor_swift.py" in web_extractor_swift, "WebExtractor.swift 不是由脚本生成的")
+check('"#' not in extractor_js, 'extractor.js 含有 "#，会提前结束 Swift 原始字符串')
+check('"""' not in extractor_js, "extractor.js 含有三引号，无法嵌入 Swift")
+check(web_extractor_swift.count('#"""') == 1, "WebExtractor.swift 原始字符串起始定界符异常")
+check(web_extractor_swift.count('"""#') == 1, "WebExtractor.swift 原始字符串结束定界符异常")
+for line in [item.strip() for item in extractor_js.splitlines() if item.strip()][:3]:
+    check(line in web_extractor_swift, f"WebExtractor.swift 与 extractor.js 不同步：{line[:24]}")
+
+# 视图里引用的核心 API 是否存在
+core_api = {
+    "AssignmentStore": ["func add(", "func update(", "func delete(id:", "func setCompleted(", "func toggleCompletion(",
+                        "func importAssignments(", "func clearCompleted(", "func groupedActive(", "var activeAssignments",
+                        "var completedAssignments", "var pendingCount", "func assignment(id:"],
+    "AppSettings": ["var defaultReminders", "var quietHours", "var badgeEnabled", "var soundEnabled",
+                    "var bridgeEnabled", "var bridgeURL", "var lastBridgeSync"],
+    "AssignmentParser": ["static func parse("],
+    "BridgeSync": ["static func fetch("],
+    "DeepLinkRouter": ["static func handle("],
+    "NotificationCoordinator": ["static func reschedule()"],
+    "Formatting": ["static func deadlineText(", "static func countdown(", "static func countdownShort(",
+                   "static func reminderSummary(", "static func reminderList(", "static func todayHeader(",
+                   "static func completedText(", "static let dateTimeFormatter"],
+    "WebSourceStore": ["func add(", "func update(", "func delete(id:", "func setEnabled(", "func recordSync(",
+                       "var enabledSources"],
+    "SyncCoordinator": ["static let shared", "func syncNow(", "func syncIfDue("],
+    "BackgroundSync": ["static func register()", "static func scheduleNext()"],
+    "WebCaptureService": ["static let shared", "static func extract(from", "func capture("],
+}
+for model, needles in core_api.items():
+    sources = [p.read_text(encoding="utf-8") for p in swift_files]
+    haystack = "\n".join(sources)
+    for needle in needles:
+        check(needle in haystack, f"找不到核心 API: {model} {needle}")
+
+print(f"检查完成：{checks} 项")
+if failures:
+    print("\n失败：")
+    for item in failures:
+        print(" -", item)
+    sys.exit(1)
+print("全部通过 OK")

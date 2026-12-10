@@ -1,0 +1,23 @@
+# macOS / Xcode
+.DS_Store
+build/
+DerivedData/
+xcuserdata/
+*.xcuserstate
+*.ipa
+*.hmap
+
+# Python
+__pycache__/
+*.pyc
+.venv/
+
+# 测试 / 临时产物
+tools/_extracted_items.json
+bridge/items-raw.json
+*.zip
+
+# 原始参考仓库（不随本项目上传）
+ddl--master/
+NextTodo-main/
+nimisora-homowork-notify-master/

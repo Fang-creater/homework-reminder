@@ -1,0 +1,143 @@
+# 怎么装、怎么用（Windows 用户版）
+
+> 这个 App **没有上架 App Store**（个人项目），需要「侧载」到自己手机上。
+> 文件已经在你电脑的 `D:\辅助\作业提醒\` 里；`作业提醒-v2.zip` 是打包好的完整项目。
+
+---
+
+## 0. 先花 30 秒看效果（不用装任何东西）
+
+双击 `prototype\index.html`，浏览器里就能点：主页 / 详情 / 新建 / 导入 / 设置 / 数据源 / 连接 / 通知弹窗。
+这是交互原型，不是真 App，但视觉和交互就是最终样子。
+
+---
+
+## 1. 三条安装路线，选一条
+
+| 你的情况 | 走哪条 | 大概耗时 | 代价 |
+|---|---|---|---|
+| **没有 Mac**（最常见） | **路线 A：GitHub 云编译出 ipa → Windows 上 Sideloadly 签名安装** | 30~60 分钟 | 免费 Apple ID，**每 7 天要重装一次** |
+| 有 Mac（或能借到） | 路线 B：Xcode 直接跑真机 | 10 分钟 | 免费账号 7 天，付费开发者 1 年 |
+| 只想看看 | 路线 C：只看原型 / 先放着 | 30 秒 | — |
+
+iPhone 需要 **iOS 16 或更高**。
+
+---
+
+## 2. 路线 A：没有 Mac 也能装（推荐）
+
+原理：GitHub 免费提供 macOS 机器，用它把源码编译成 `.ipa`；Windows 上再用 Sideloadly 用你自己的 Apple ID 签名并装进 iPhone。
+
+### 2.1 把代码推到 GitHub
+
+1. 注册/登录 [github.com](https://github.com)，新建一个 **Private** 仓库（比如 `homework-reminder`）。
+2. 解压 `作业提醒-v2.zip`，把里面所有内容上传到仓库根目录（网页拖拽上传即可；也可以用 GitHub Desktop）。
+   注意要包含隐藏目录 `.github`（里面有编译配置）——用 GitHub Desktop 或命令行 `git` 上传最稳。
+3. 确认仓库里能看到 `.github/workflows/ios-unsigned-ipa.yml`。
+
+### 2.2 在 GitHub 上编译
+
+1. 打开仓库 → **Actions** 标签 → 左侧 **Build unsigned IPA** → 右侧 **Run workflow** → 绿色按钮。
+2. 等 5~10 分钟（第一次会久一点），出现绿勾。
+3. 点进这次运行，页面最下面 **Artifacts** → 下载 `HomeworkReminder-unsigned-ipa`，解压得到 `HomeworkReminder-unsigned.ipa`。
+
+> 如果 Actions 报错，把红色日志贴给我，我改工程配置。
+
+### 2.3 Windows 上装 Sideloadly
+
+1. 下载 [Sideloadly](https://sideloadly.io/)（Windows 版）。
+2. 电脑装 **Apple 设备驱动**：装 iTunes（微软商店版）或 Apple Devices 应用，确保电脑能识别 iPhone。
+3. 数据线连 iPhone，手机上点「信任」。
+
+### 2.4 签名安装
+
+1. 打开 Sideloadly：把 `HomeworkReminder-unsigned.ipa` 拖进窗口。
+2. `Apple ID` 填你的 Apple ID（**免费账号就行**），点 **Start**，输入密码（有双重认证会弹验证码）。
+3. Sideloadly 会改一个唯一的 Bundle ID 再签名安装（免费账号不能和别人的重复）。
+4. 装完如果打不开，去 iPhone **设置 → 通用 → VPN 与设备管理 → 开发者 App**，选你的 Apple ID → **信任**。
+
+### 2.5 每 7 天的续签
+
+免费 Apple ID 签的 App **7 天后会失效**，重新打开会闪退。到期时：
+- 最简单：iPhone 上先删掉 App（数据也会丢），用 Sideloadly 重新装一次；或
+- 装 [AltStore](https://altstore.io/)/SideStore，用 AltServer 在电脑（同一 Wi-Fi）上自动续签，不用删 App。
+
+> 介意 7 天续签的话，可以借一台 Mac 用付费开发者账号（99 美元/年，有效期 1 年），或者只把它当「一个学期的工具」。
+
+---
+
+## 3. 路线 B：有 Mac 的话（最快）
+
+```bash
+open ios/HomeworkReminder/HomeworkReminder.xcodeproj
+```
+
+1. 选中 **HomeworkReminder** target → **Signing & Capabilities** → Team 选你的 Apple ID。
+2. **Bundle Identifier** 改成 `com.你的名字.HomeworkReminder`（必须唯一）。
+3. 顶部选你的 iPhone → 点运行（▶）。
+4. 手机若提示「不受信任的开发者」，去 设置 → 通用 → VPN 与设备管理 → 信任。
+
+---
+
+## 4. 装好后的第一次使用（5 步）
+
+1. **允许通知**：第一次打开会弹「作业提醒想给你发送通知」→ 允许。
+2. **打开后台刷新**：设置 → 作业提醒 → **后台 App 刷新** 打开（这是「每 12 小时自动读取」的前提）。
+3. **配数据源**：App 里点右上角齿轮 →「读取」→「数据源（自动读取）」→「添加数据源」。
+   - 类型选 **微助教** / **企业微信课程平台** / **自定义网页**；
+   - 填**作业列表页**的链接；
+   - 保存后点进这一行，在 App 内网页里**登录一次**；
+   - 登录后切到「我的作业 / 作业列表」页 → 点右上「**读取这一页**」；
+   - 看到识别结果 → 「导入 N 项」。
+4. **之后自动**：设置里打开「自动读取」，间隔选 6 / 12 / 24 小时（默认 12）。之后每次到点（或打开 App 时）自动读取，新作业直接进列表，并自动排好 2 天前 / 12 小时前 / 2 小时前 的提醒。
+5. **手动补**：随时可以「立即读取」；偶尔抓不到时，用右上「导入」→ 粘贴微信里的作业消息也能识别。
+
+### 数据源链接怎么拿？
+
+- **微助教**：默认地址是 `https://www.teachermate.com.cn/user-login`，登录后点到「我的作业」，App 会把当前页地址自动记下来。
+- **企业微信课程平台**：在企业微信里打开课程平台 → 进到作业列表 → 右上角 `···` → **复制链接**，粘到 App 里；如果企业微信页面在手机里打不开（OAuth 限制），看下面的「电脑采集器」。
+- **其他平台**：任何网页版作业列表都行。
+
+---
+
+## 5. 可选：电脑采集器（最稳的 12 小时全自动）
+
+适合企业微信课程平台、或微助教手机端打不开的情况。电脑要装 Python。
+
+```bat
+pip install playwright
+playwright install chromium
+
+:: 第一次：会打开浏览器，登录两个平台，手动点到作业列表，回车保存
+python bridge\collector.py --login
+
+:: 常驻：每 12 小时抓一次（另开一个窗口跑 serve.py 给手机拉取）
+python bridge\collector.py --watch
+python bridge\serve.py
+```
+
+手机：设置 →「读取」→ 打开「桥接同步」→ 填 `http://电脑IP:8787/duesoon` → 立即同步。
+（电脑 IP 在 `ipconfig` 里看，手机和电脑要连同一个 Wi-Fi。）
+
+---
+
+## 6. 常见问题
+
+| 现象 | 原因 / 解决 |
+|---|---|
+| 点开 App 闪退 | 7 天签名到期，重新用 Sideloadly 装；或先删 App 再装 |
+| 通知不弹出 | 检查 设置 → 通知 → 作业提醒 → 允许通知；关掉「专注模式」；设置 → 作业提醒 → 后台 App 刷新 |
+| 「读取这一页」说没找到作业 | 没登录 / 页面还没加载完 / 不在作业列表页；确认页面里能看到作业再点 |
+| 数据源显示「需要重新登录」 | 平台登录态过期，点进去重新登录一次即可 |
+| 企业微信课程平台页面在 App 里打不开 | 企业微信 OAuth 只允许在企业微信内打开 → 用电脑采集器 |
+| 自动读取时间不准 | iOS 后台刷新由系统调度，不保证整点；打开 App 会补一次 |
+| 换手机 / 重装 | 数据只存本机，换机不会同步（设计如此） |
+
+---
+
+## 7. 这个 App 会拿我的账号做什么？
+
+- 登录完全发生在系统自带的 WebView 里，**App 不接触也不保存你的密码**，只保留登录 Cookie（存在 App 沙箱里）。
+- 作业和设置只存本机 JSON，没有服务器、没有账号体系。
+- 电脑采集器的登录态存在 `~/.hw-reminder-profile`，不上传。
+- 抓取间隔默认 12 小时，不会频繁请求学校服务器。

@@ -1,0 +1,320 @@
+import Foundation
+import SwiftUI
+
+/// 添加 / 编辑网页数据源（sheet）。
+struct WebSourceEditorView: View {
+    enum Mode {
+        case create
+        case edit(WebSource)
+    }
+
+    let mode: Mode
+
+    @Environment(\.dismiss) private var dismiss
+
+    @ObservedObject private var sourceStore = WebSourceStore.shared
+
+    @State private var kind: WebSourceKind
+    @State private var url: String
+    @State private var showDeleteConfirm = false
+
+    init(mode: Mode) {
+        self.mode = mode
+        switch mode {
+        case .create:
+            _kind = State(initialValue: .weizhujiao)
+            _url = State(initialValue: WebSourceKind.weizhujiao.suggestedURL)
+        case .edit(let source):
+            _kind = State(initialValue: source.kind)
+            _url = State(initialValue: source.url)
+        }
+    }
+
+    var body: some View {
+        VStack(spacing: 0) {
+            headerBar
+
+            ScrollView(showsIndicators: false) {
+                VStack(spacing: 14) {
+                    kindCard
+                    urlCard
+                    hintCard
+
+                    if case .edit = mode {
+                        deleteButton
+                    }
+                }
+                .padding(.horizontal, Theme.pagePadding)
+                .padding(.top, 12)
+                .padding(.bottom, 32)
+            }
+
+            bottomBar
+        }
+        .background(Theme.bg.ignoresSafeArea())
+        .environment(\.locale, Locale(identifier: "zh_CN"))
+        .presentationDetents([.large])
+        .presentationDragIndicator(.visible)
+        .alert("删除这个数据源？", isPresented: $showDeleteConfirm) {
+            Button("删除", role: .destructive) {
+                deleteSource()
+            }
+            Button("取消", role: .cancel) {}
+        } message: {
+            Text("删除后不会再自动读取它，已经导入的作业不受影响。")
+        }
+    }
+
+    // MARK: - 顶部栏
+
+    private var headerBar: some View {
+        ZStack {
+            Text(title)
+                .font(.system(size: 17, weight: .semibold))
+                .foregroundColor(Theme.ink)
+
+            HStack {
+                Button {
+                    dismiss()
+                } label: {
+                    Text("取消")
+                        .font(.system(size: 16, weight: .regular))
+                        .foregroundColor(Theme.ink2)
+                }
+                .buttonStyle(.plain)
+
+                Spacer()
+            }
+        }
+        .padding(.horizontal, Theme.pagePadding)
+        .padding(.top, 18)
+        .padding(.bottom, 12)
+    }
+
+    private var title: String {
+        if case .edit = mode {
+            return "编辑数据源"
+        }
+        return "添加数据源"
+    }
+
+    // MARK: - 类型
+
+    private var kindCard: some View {
+        Card(padding: 16) {
+            VStack(alignment: .leading, spacing: 12) {
+                Text("类型")
+                    .font(.system(size: 15, weight: .regular))
+                    .foregroundColor(Theme.ink2)
+
+                HStack(spacing: 8) {
+                    ForEach(WebSourceKind.allCases) { item in
+                        kindChip(item)
+                    }
+                }
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+        }
+    }
+
+    private func kindChip(_ item: WebSourceKind) -> some View {
+        let selected = kind == item
+        return Button {
+            withAnimation(.easeInOut(duration: 0.15)) {
+                selectKind(item)
+            }
+        } label: {
+            Text(shortName(item))
+                .font(.system(size: 13, weight: .medium))
+                .foregroundColor(selected ? .white : item.taskSource.chipForeground)
+                .frame(maxWidth: .infinity)
+                .frame(height: 34)
+                .background(
+                    RoundedRectangle(cornerRadius: 10, style: .continuous)
+                        .fill(selected ? item.taskSource.chipForeground : item.taskSource.chipBackground)
+                )
+                .contentShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
+        }
+        .buttonStyle(.plain)
+    }
+
+    private func shortName(_ kind: WebSourceKind) -> String {
+        switch kind {
+        case .weizhujiao: return "微助教"
+        case .wecom: return "企业微信"
+        case .custom: return "自定义"
+        }
+    }
+
+    private func selectKind(_ newKind: WebSourceKind) {
+        let previous = kind
+        kind = newKind
+        let current = url.trimmingCharacters(in: .whitespacesAndNewlines)
+        if current.isEmpty || current == previous.suggestedURL {
+            url = newKind.suggestedURL
+        }
+    }
+
+    // MARK: - 地址
+
+    private var urlCard: some View {
+        Card(padding: 16) {
+            VStack(alignment: .leading, spacing: 12) {
+                Text("网页地址")
+                    .font(.system(size: 15, weight: .regular))
+                    .foregroundColor(Theme.ink2)
+
+                HStack(spacing: 10) {
+                    TextField("https://", text: $url)
+                        .font(.system(size: 14, weight: .regular))
+                        .foregroundColor(Theme.ink)
+                        .keyboardType(.URL)
+                        .textInputAutocapitalization(.never)
+                        .autocorrectionDisabled(true)
+                        .padding(.horizontal, 12)
+                        .frame(height: 40)
+                        .background(
+                            RoundedRectangle(cornerRadius: 10, style: .continuous)
+                                .fill(Theme.bg)
+                        )
+
+                    PasteButton(payloadType: String.self) { strings in
+                        guard let pasted = strings.first else { return }
+                        let cleaned = sanitizedURL(pasted)
+                        guard !cleaned.isEmpty else { return }
+                        withAnimation(.easeInOut(duration: 0.15)) {
+                            url = cleaned
+                        }
+                    }
+                    .buttonBorderShape(.roundedRectangle(radius: 10))
+                    .controlSize(.large)
+                }
+
+                if !trimmedURL.isEmpty && !isURLValid {
+                    Text("请输入以 http:// 或 https:// 开头的完整链接")
+                        .font(.system(size: 12, weight: .regular))
+                        .foregroundColor(Theme.danger)
+                } else if trimmedURL.isEmpty {
+                    Text("可以填登录页，也可以直接填作业列表页")
+                        .font(.system(size: 12, weight: .regular))
+                        .foregroundColor(Theme.ink3)
+                }
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+        }
+    }
+
+    private var trimmedURL: String {
+        url.trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+
+    private var isURLValid: Bool {
+        guard let candidate = URL(string: trimmedURL),
+              let scheme = candidate.scheme?.lowercased(),
+              scheme == "http" || scheme == "https",
+              let host = candidate.host,
+              !host.isEmpty else {
+            return false
+        }
+        return true
+    }
+
+    /// 分享过来的文本可能带说明文字，尽量截出里面的链接。
+    private func sanitizedURL(_ raw: String) -> String {
+        let trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard let start = trimmed.range(of: "http") else { return trimmed }
+        let tail = trimmed[start.lowerBound...]
+        let end = tail.firstIndex(where: { $0.isWhitespace }) ?? tail.endIndex
+        return String(tail[..<end])
+    }
+
+    // MARK: - 说明
+
+    private var hintCard: some View {
+        HStack(alignment: .top, spacing: 10) {
+            Image(systemName: "info.circle")
+                .font(.system(size: 14, weight: .medium))
+                .foregroundColor(Theme.ink2)
+                .padding(.top, 1)
+
+            Text(kind.loginHint)
+                .font(.system(size: 12.5, weight: .regular))
+                .foregroundColor(Theme.ink2)
+                .lineSpacing(3)
+                .fixedSize(horizontal: false, vertical: true)
+
+            Spacer(minLength: 0)
+        }
+        .padding(14)
+        .background(
+            RoundedRectangle(cornerRadius: 14, style: .continuous)
+                .fill(Theme.ink3.opacity(0.14))
+        )
+    }
+
+    // MARK: - 删除
+
+    private var deleteButton: some View {
+        Button {
+            showDeleteConfirm = true
+        } label: {
+            HStack {
+                Spacer()
+                Text("删除数据源")
+                    .font(.system(size: 15, weight: .medium))
+                    .foregroundColor(Theme.danger)
+                Spacer()
+            }
+            .frame(height: 44)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+    }
+
+    // MARK: - 底部
+
+    private var bottomBar: some View {
+        VStack(spacing: 0) {
+            Button(action: save) {
+                Text("保存")
+            }
+            .buttonStyle(PrimaryButtonStyle(fill: isURLValid ? Theme.accent : Theme.ink3))
+            .disabled(!isURLValid)
+            .padding(.horizontal, Theme.pagePadding)
+            .padding(.top, 10)
+            .padding(.bottom, 10)
+        }
+        .background(Theme.bg)
+        .overlay(alignment: .top) {
+            HairlineDivider()
+        }
+    }
+
+    // MARK: - 动作
+
+    private func save() {
+        guard isURLValid else { return }
+        let finalURL = trimmedURL
+
+        switch mode {
+        case .create:
+            sourceStore.add(WebSource(kind: kind, url: finalURL))
+        case .edit(let source):
+            var updated = source
+            updated.kind = kind
+            updated.url = finalURL
+            if updated.name == source.kind.displayName {
+                updated.name = kind.displayName
+            }
+            sourceStore.update(updated)
+        }
+
+        dismiss()
+    }
+
+    private func deleteSource() {
+        guard case .edit(let source) = mode else { return }
+        sourceStore.delete(id: source.id)
+        dismiss()
+    }
+}
