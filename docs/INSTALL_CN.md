@@ -26,6 +26,13 @@ iPhone 需要 **iOS 16 或更高**。
 
 ## 2. 路线 A：没有 Mac 也能装（推荐）
 
+> **已经替你做好了**：GitHub 私有仓库已创建并上传（`https://github.com/Fang-creater/homework-reminder`），
+> CI 已经真实编译成功，`.ipa` 也下载并校验过：`D:\辅助\作业提醒\dist\HomeworkReminder-unsigned.ipa`。
+> 你只需要从「2.3 Windows 上装 Sideloadly」开始做。
+>
+> 以后改了代码要重新上传：这台电脑连不上 `github.com:443`（`git push` 会超时），
+> 用 `powershell -ExecutionPolicy Bypass -File tools\push_via_api.ps1` 走 GitHub API 上传，推完 CI 会自动重新编译。
+
 原理：GitHub 免费提供 macOS 机器，用它把源码编译成 `.ipa`；Windows 上再用 Sideloadly 用你自己的 Apple ID 签名并装进 iPhone。
 
 ### 2.1 把代码推到 GitHub

@@ -175,7 +175,8 @@ fireDate <= now + 30s        → 跳过（过去的档位不再补弹）
 | 网页文本 → 桥接 JSON | `node tools/parse_items.mjs`（ISO8601 带时区） | ✅ 3/3 |
 | 桥接协议 | 本地启动 `bridge/serve.py` + 真实 HTTP 请求 | ✅ 200 + 合法 JSON |
 | 工程结构 | `python tools/check_project.py` | ✅ 全部通过 |
-| Swift 编译 | **未验证**（当前为 Windows，无 Xcode/Swift 工具链） | ⚠️ 需在 Mac 上首次编译确认 |
+| Swift 编译 | GitHub Actions（macOS 15 + Xcode 16）真实编译，产物 ipa 已校验 | ✅ 2026-12-10 run 48557393148 |
+| ipa 结构 | `python tools/verify_ipa.py dist/HomeworkReminder-unsigned.ipa` | ✅ 0.7 MB / arm64 / bundle id、URL scheme、后台任务齐全 |
 | 通知到点弹出 | 需真机 | ⬜ |
 | 12 小时后台刷新 | 需真机（系统调度） | ⬜ |
 
