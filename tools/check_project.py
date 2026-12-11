@@ -109,6 +109,9 @@ for relative in [
     "HomeworkReminder/Core/CredentialVault.swift",
     "HomeworkReminder/Core/CaptchaOCR.swift",
     "HomeworkReminder/Core/CASLogin.swift",
+    "HomeworkReminder/Core/ImageTextOCR.swift",
+    "HomeworkReminder/Core/ScreenshotParser.swift",
+    "HomeworkReminder/Views/ScreenshotImportView.swift",
     "HomeworkReminder/Resources/extractor.js",
     "HomeworkReminder/Resources/netcapture.js",
     "HomeworkReminder/Views/Theme.swift",
@@ -217,6 +220,9 @@ core_api = {
     "CredentialVault": ["func save(", "func credential(for sourceID:", "SecItemAdd"],
     "CaptchaOCR": ["VNRecognizeTextRequest", "func recognize("],
     "CASLoginService": ["#un", "#pd", "#code", "index_login_btn", "func attemptAutoLogin("],
+    "ImageTextOCR": ["VNRecognizeTextRequest", "func lines(in image:"],
+    "ScreenshotParser": ["func parse(", "deadlineMarkers", "titleBefore"],
+    "ScreenshotImportView": ["PhotosPicker", "ImageTextOCR.lines", "importAll"],
 }
 
 capture_source = (SRC / "Core" / "WebCaptureService.swift").read_text(encoding="utf-8")
@@ -225,6 +231,7 @@ check("CASLoginService.attemptAutoLogin" in capture_source, "抓取服务没有�
 source_list_view = (SRC / "Views" / "WebSourceListView.swift").read_text(encoding="utf-8")
 check("handlePastedWeizhujiao" in source_list_view, "数据源页缺少微助教粘贴入口")
 check("PasteButton(payloadType: String.self)" in source_list_view, "微助教粘贴入口不是 PasteButton")
+check("ScreenshotImportView()" in source_list_view, "数据源页缺少截图识别入口")
 editor_view = (SRC / "Views" / "WebSourceEditorView.swift").read_text(encoding="utf-8")
 check("CredentialVault.shared.save" in editor_view, "编辑页没有保存账号密码")
 login_view = (SRC / "Views" / "WebLoginView.swift").read_text(encoding="utf-8")

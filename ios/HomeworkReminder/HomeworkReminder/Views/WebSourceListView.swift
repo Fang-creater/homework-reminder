@@ -15,6 +15,7 @@ struct WebSourceListView: View {
         }
     }
 
+    @EnvironmentObject private var store: AssignmentStore
     @EnvironmentObject private var settings: AppSettings
     @EnvironmentObject private var toastCenter: ToastCenter
     @Environment(\.dismiss) private var dismiss
@@ -25,6 +26,7 @@ struct WebSourceListView: View {
     @State private var sheet: SourceSheet?
     @State private var showPasteImport = false
     @State private var showLinkHelp = false
+    @State private var showScreenshotImport = false
 
     var body: some View {
         VStack(spacing: 0) {
@@ -34,6 +36,7 @@ struct WebSourceListView: View {
                 VStack(alignment: .leading, spacing: 14) {
                     introBar
                     pasteWeizhujiaoCard
+                    screenshotCard
                     autoSyncCard
                     sourcesSection
                     bridgeCard
@@ -402,6 +405,49 @@ struct WebSourceListView: View {
         return nil
     }
 
+    // MARK: - 微助教：截图识别（手机免链接）
+
+    private var screenshotCard: some View {
+        Card(padding: 14) {
+            VStack(alignment: .leading, spacing: 8) {
+                HStack(spacing: 6) {
+                    Image(systemName: "photo.on.rectangle.angled")
+                        .font(.system(size: 13, weight: .semibold))
+                        .foregroundColor(Theme.accent)
+
+                    Text("微助教：截图识别（不用链接）")
+                        .font(.system(size: 14, weight: .semibold))
+                        .foregroundColor(Theme.ink)
+                }
+
+                Text("在微助教里打开作业页截图（可多张），点下面选图，App 用系统 OCR 识别标题和截止时间。手机上拿不到网址时就用这个。")
+                    .font(.system(size: 11.5, weight: .regular))
+                    .foregroundColor(Theme.ink2)
+                    .lineSpacing(2)
+                    .fixedSize(horizontal: false, vertical: true)
+
+                Button {
+                    showScreenshotImport = true
+                } label: {
+                    HStack(spacing: 6) {
+                        Image(systemName: "photo.badge.plus")
+                        Text("选择截图识别")
+                    }
+                    .font(.system(size: 14, weight: .semibold))
+                    .foregroundColor(.white)
+                    .frame(maxWidth: .infinity)
+                    .frame(height: 40)
+                    .background(
+                        RoundedRectangle(cornerRadius: 10, style: .continuous)
+                            .fill(Theme.accent)
+                    )
+                }
+                .buttonStyle(.plain)
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+        }
+    }
+
     // MARK: - 电脑采集器
 
     private var bridgeCard: some View {
@@ -484,6 +530,12 @@ struct WebSourceListView: View {
         .buttonStyle(.plain)
         .sheet(isPresented: $showPasteImport) {
             ImportView()
+                .environmentObject(toastCenter)
+        }
+        .sheet(isPresented: $showScreenshotImport) {
+            ScreenshotImportView()
+                .environmentObject(store)
+                .environmentObject(settings)
                 .environmentObject(toastCenter)
         }
         .alert("怎么拿到微助教链接？", isPresented: $showLinkHelp) {
