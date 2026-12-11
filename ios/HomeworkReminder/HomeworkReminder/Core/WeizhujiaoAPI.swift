@@ -45,6 +45,21 @@ enum WeizhujiaoAPI {
         return components.queryItems?.first(where: { $0.name.lowercased() == "openid" })?.value
     }
 
+    /// 从任意文本里取 openid：完整链接，或者直接粘过来的 32 位 openid。
+    ///
+    /// 用于「手机上拿不到完整网址」的情况：小程序没有复制链接，但服务号 H5 的
+    /// 页面里有时只方便拿到 openid 串；两种都接受，省得用户自己拼链接。
+    static func openid(fromText text: String) -> String? {
+        let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        if let fromURL = openid(from: trimmed) {
+            return fromURL
+        }
+        if let range = trimmed.range(of: "[0-9a-fA-F]{32}", options: .regularExpression) {
+            return String(trimmed[range])
+        }
+        return nil
+    }
+
     /// 读取所有课堂的作业（含已提交/已评分的，交给对账逻辑判断是否标记完成）。
     static func fetch(openid: String, completion: @escaping (Result<[RemoteAssignment], APIError>) -> Void) {
         guard !openid.isEmpty else {

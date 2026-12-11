@@ -24,6 +24,7 @@ struct WebSourceListView: View {
 
     @State private var sheet: SourceSheet?
     @State private var showPasteImport = false
+    @State private var showLinkHelp = false
 
     var body: some View {
         VStack(spacing: 0) {
@@ -339,6 +340,17 @@ struct WebSourceListView: View {
                     Text("微助教：复制链接后点这里")
                         .font(.system(size: 14, weight: .semibold))
                         .foregroundColor(Theme.ink)
+
+                    Spacer()
+
+                    Button {
+                        showLinkHelp = true
+                    } label: {
+                        Image(systemName: "questionmark.circle")
+                            .font(.system(size: 14, weight: .medium))
+                            .foregroundColor(Theme.ink3)
+                    }
+                    .buttonStyle(.plain)
                 }
 
                 Text("微信里「微助教 → 我的作业」右上角 ··· → 复制链接；回来点下面的按钮，App 会直接调接口读取（不用打开网页）。")
@@ -359,10 +371,12 @@ struct WebSourceListView: View {
     }
 
     private func handlePastedWeizhujiao(_ text: String) {
-        guard let url = firstWeizhujiaoURL(in: text), WeizhujiaoAPI.openid(from: url) != nil else {
-            toastCenter.show("没找到微助教链接（需要带 openid 的学生端链接）")
+        guard let openid = WeizhujiaoAPI.openid(fromText: text) else {
+            toastCenter.show("没找到微助教链接或 openid")
             return
         }
+        let url = firstWeizhujiaoURL(in: text)
+            ?? "https://v18.teachermate.cn/wechat-pro-ssr/student/homework?openid=\(openid)"
         if let existing = sourceStore.sources.first(where: { $0.kind == .weizhujiao }) {
             var updated = existing
             updated.url = url
@@ -471,6 +485,16 @@ struct WebSourceListView: View {
         .sheet(isPresented: $showPasteImport) {
             ImportView()
                 .environmentObject(toastCenter)
+        }
+        .alert("怎么拿到微助教链接？", isPresented: $showLinkHelp) {
+            Button("知道了", role: .cancel) {}
+        } message: {
+            Text("""
+            ① 微助教服务号 H5：右上角 ··· → 复制链接
+            ② 或 ··· → 在浏览器打开，再从 Safari 地址栏复制 / 分享到「作业提醒」
+            ③ 小程序里没有链接：改用服务号入口，或在电脑微信打开「微助教 → 我的作业」复制
+            ④ 只拿到 32 位 openid 也行，直接粘贴即可
+            """)
         }
     }
 
