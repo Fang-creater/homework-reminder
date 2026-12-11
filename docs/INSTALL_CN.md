@@ -107,24 +107,46 @@ open ios/HomeworkReminder/HomeworkReminder.xcodeproj
 
 ---
 
-## 5. 可选：电脑采集器（最稳的 12 小时全自动）
+## 5. 电脑采集器是什么？（可选，但最稳）
 
-适合企业微信课程平台、或微助教手机端打不开的情况。电脑要装 Python。
+### 它是什么、什么时候用
 
-```bat
-pip install playwright
-playwright install chromium
+- 本质：在**电脑上**跑一个小脚本 `bridge/collector.py`，用 Playwright 打开平台网页、复用你在电脑上的登录态，
+  每隔 12 小时把作业抓下来写成 `assignments.json`；再起一个很小的本地服务 `bridge/serve.py`，让手机来拉。
+- App 只负责：定时来拉这份 JSON → 去重入库 → 排提醒。**提醒本身仍是 iPhone 本地通知**，电脑关机也不影响已同步的提醒。
+- 什么时候需要：
+  1. 平台页面在**手机里打不开**（企业微信 OAuth 只允许在企业微信内打开；微助教学生端链接里的 `openid` 1~2 小时过期）；
+  2. 你想要**严格**每 12 小时刷新（iOS 的后台刷新由系统调度，不保证准点）；
+  3. 你想要一次登录长期有效（电脑浏览器的登录态比手机 H5 稳）。
+- 什么时候不需要：平台网页在 App 里能正常登录、会话能维持 → 直接用 App 里的「数据源」就够了。
 
-:: 第一次：会打开浏览器，登录两个平台，手动点到作业列表，回车保存
-python bridge\collector.py --login
+### 怎么用（5 步，电脑装 Python 3.10+）
 
-:: 常驻：每 12 小时抓一次（另开一个窗口跑 serve.py 给手机拉取）
-python bridge\collector.py --watch
-python bridge\serve.py
-```
+1. 装依赖（只需一次）：
+   ```bat
+   pip install playwright
+   playwright install chromium
+   ```
+2. 登录一次（会弹出真实浏览器窗口）：
+   ```bat
+   python bridge\collector.py --login
+   ```
+   按提示分别打开微助教 / 课程平台，登录好、点到「作业列表」页面，回车保存当前地址。
+3. 开始定时抓取（常驻，默认每 12 小时）：
+   ```bat
+   python bridge\collector.py --watch
+   ```
+4. 另开一个窗口，把结果暴露给手机：
+   ```bat
+   python bridge\serve.py
+   ```
+   记下打印的地址，例如 `http://192.168.1.23:8787/duesoon`。
+5. 手机：主页右上角「数据源」→ 打开「电脑采集器（可选，需要电脑）」→ 填这个地址 → 点「立即读取」。
 
-手机：主页右上角「数据源」→ 打开「电脑采集器」→ 填 `http://电脑IP:8787/duesoon` → 立即同步。
-（电脑 IP 在 `ipconfig` 里看，手机和电脑要连同一个 Wi-Fi。）
+要求：手机和电脑连同一个 Wi-Fi；Windows 防火墙首次弹窗点「允许」；电脑睡眠时不会更新（已同步的作业和提醒照常）。
+
+> 采集器和 App 用的是**同一份提取脚本**（`Resources/extractor.js`）和**同一套解析规则**，两边结果一致。
+> 登录态存在 `~/.hw-reminder-profile`（Playwright 持久化 profile），不会上传。
 
 ---
 

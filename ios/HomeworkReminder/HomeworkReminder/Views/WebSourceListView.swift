@@ -332,10 +332,10 @@ struct WebSourceListView: View {
             VStack(alignment: .leading, spacing: 12) {
                 Toggle(isOn: $settings.bridgeEnabled) {
                     VStack(alignment: .leading, spacing: 3) {
-                        Text("电脑采集器（可选）")
+                        Text("电脑采集器（可选，需要电脑）")
                             .font(.system(size: 15, weight: .regular))
                             .foregroundColor(Theme.ink)
-                        Text("电脑上跑 bridge/collector.py，可严格每 12 小时抓一次；这里填它的地址。")
+                        Text("作用：电脑开着时，由电脑每 12 小时去读平台，App 只负责同步和提醒。企业微信 / 微助教在手机上打不开时用它。")
                             .font(.system(size: 12, weight: .regular))
                             .foregroundColor(Theme.ink2)
                             .fixedSize(horizontal: false, vertical: true)
@@ -344,6 +344,12 @@ struct WebSourceListView: View {
                 .tint(Theme.accent)
 
                 if settings.bridgeEnabled {
+                    Text("用法：① 电脑装 Python + Playwright；② 跑 collector.py --login 登录一次；③ 跑 collector.py --watch 和 serve.py；④ 把打印的地址填在上面。")
+                        .font(.system(size: 11.5, weight: .regular))
+                        .foregroundColor(Theme.ink3)
+                        .lineSpacing(2)
+                        .fixedSize(horizontal: false, vertical: true)
+
                     TextField("http://192.168.1.10:8787/duesoon", text: $settings.bridgeURL)
                         .font(.system(size: 14, weight: .regular))
                         .foregroundColor(Theme.ink)
