@@ -18,7 +18,8 @@
 | `bridge/` | PC 采集器（Playwright 长会话登录 + 12 小时抓取）与参考 HTTP 服务 | ✅ |
 | `docs/DESIGN.md` | 视觉与交互规范 | ✅ |
 | `docs/ARCHITECTURE.md` | 数据流、提醒引擎、通知、验证现状 | ✅ |
-| `docs/AUTO_FETCH.md` | **主动获取**：调研（hustoday 等）、方案对比、平台限制 | ✅ |
+| `docs/AUTO_FETCH.md` | **主动获取**：调研、方案对比、平台限制、逐版本实现记录 | ✅ |
+| `docs/PRIOR_ART.md` | **前人智慧**：GitHub 同类项目调研，借鉴了什么/为什么没照搬 | ✅ |
 | `tools/` | 提取脚本测试、解析规则测试、工程体检 | ✅ 全部通过 |
 
 ---

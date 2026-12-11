@@ -160,6 +160,8 @@ struct QuietHours: Codable, Equatable {
 /// 平台侧的作业状态（每次同步后更新，用于「平台已提交 → App 自动标记完成」）。
 enum RemoteStatus: String, Codable {
     case pending
+    case returned
+    case makeup
     case overdue
     case submitted
     case graded
@@ -168,6 +170,8 @@ enum RemoteStatus: String, Codable {
     var displayName: String {
         switch self {
         case .pending: return "未提交"
+        case .returned: return "被打回，需要重交"
+        case .makeup: return "补交中"
         case .overdue: return "已超时"
         case .submitted: return "已提交"
         case .graded: return "已评分"

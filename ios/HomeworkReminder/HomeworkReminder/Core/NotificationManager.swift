@@ -124,8 +124,13 @@ final class NotificationManager: NSObject, UNUserNotificationCenterDelegate {
         center.add(request, withCompletionHandler: nil)
     }
 
-    /// 登录失效时立刻提醒一次（数据源需要重新登录）
-    func notifyNeedsLogin(sourceName: String) {
+    /// 登录失效时立刻提醒一次（同一数据源 12 小时内只提醒一次，避免反复打扰）
+    func notifyNeedsLogin(sourceID: UUID, sourceName: String) {
+        let key = "loginNotify.\(sourceID.uuidString)"
+        let last = UserDefaults.standard.object(forKey: key) as? Date ?? .distantPast
+        guard Date().timeIntervalSince(last) > 12 * 3600 else { return }
+        UserDefaults.standard.set(Date(), forKey: key)
+
         let content = UNMutableNotificationContent()
         content.title = "「\(sourceName)」需要重新登录"
         content.body = "点开 App → 右上角数据源 → 点进这个数据源登录一次，之后会继续自动读取。"

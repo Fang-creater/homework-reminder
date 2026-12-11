@@ -104,7 +104,7 @@ final class SyncCoordinator: ObservableObject {
                         needsLogin: needsLogin
                     )
                     if needsLogin {
-                        NotificationManager.shared.notifyNeedsLogin(sourceName: source.name)
+                        NotificationManager.shared.notifyNeedsLogin(sourceID: source.id, sourceName: source.name)
                     }
                 }
                 self.runWebSources(sources, index: index + 1, summary: summary, completion: completion)
@@ -169,7 +169,7 @@ final class SyncCoordinator: ObservableObject {
                     needsLogin: needsLogin
                 )
                 if needsLogin {
-                    NotificationManager.shared.notifyNeedsLogin(sourceName: source.name)
+                    NotificationManager.shared.notifyNeedsLogin(sourceID: source.id, sourceName: source.name)
                 }
             }
             self.runWebSources(sources, index: index + 1, summary: summary, completion: completion)

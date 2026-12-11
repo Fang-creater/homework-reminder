@@ -133,8 +133,8 @@ for json_path in list(SRC.rglob("*.json")) + [ROOT / "bridge" / "assignments.jso
 
 for relative in ["bridge/collector.py", "bridge/serve.py", "tools/parse_items.mjs", "tools/extractor_check.py",
                  "tools/test_saved_page.py", "tools/bridge_check.py", "tools/run_all_checks.ps1",
-                 "tools/weizhujiao_api_check.py", "tools/probe_wz.py",
-                 "docs/INSTALL_CN.md", "docs/TESTING.md", "docs/AUTO_FETCH.md",
+                 "tools/weizhujiao_api_check.py", "tools/probe_wz.py", "tools/github_research.py",
+                 "docs/INSTALL_CN.md", "docs/TESTING.md", "docs/AUTO_FETCH.md", "docs/PRIOR_ART.md",
                  ".github/workflows/ios-unsigned-ipa.yml"]:
     check((ROOT / relative).exists(), f"缺少文件 {relative}")
 
@@ -212,7 +212,7 @@ core_api = {
     "WebExtractor": ["static let script", "static let netCapture"],
     "WeizhujiaoAPI": ["static func openid(", "static func fetch(openid:", "case expired", "wechat-api/v1/homework"],
     "CookieVault": ["func ensureRestored(", "func snapshot(", "SecItemAdd", "httpCookieStore"],
-    "RemoteStatus": ["case pending", "case overdue", "case submitted", "case graded"],
+    "RemoteStatus": ["case pending", "case returned", "case makeup", "case overdue", "case submitted", "case graded"],
     "RemoteAssignment": ["var externalID", "var status"],
     "CredentialVault": ["func save(", "func credential(for sourceID:", "SecItemAdd"],
     "CaptchaOCR": ["VNRecognizeTextRequest", "func recognize("],
@@ -230,6 +230,12 @@ check("CredentialVault.shared.save" in editor_view, "编辑页没有保存账号
 login_view = (SRC / "Views" / "WebLoginView.swift").read_text(encoding="utf-8")
 check("handleNavigation" in login_view, "登录页没有自动填写逻辑")
 check("loginHintBar" in login_view, "登录页没有自动登录提示条")
+notification_manager = (SRC / "Core" / "NotificationManager.swift").read_text(encoding="utf-8")
+check("loginNotify." in notification_manager, "登录失效通知没有 12 小时去重")
+weizhujiao_api = (SRC / "Core" / "WeizhujiaoAPI.swift").read_text(encoding="utf-8")
+check("attempt: Int" in weizhujiao_api, "微助教接口没有重试")
+prior_art = (ROOT / "docs" / "PRIOR_ART.md").read_text(encoding="utf-8")
+check("Ru41" in prior_art and "hust-smartcourse-cli" in prior_art, "前人调研文档内容缺失")
 
 reconciler = (SRC / "Core" / "AssignmentStore.swift").read_text(encoding="utf-8")
 check("func reconcile(" in reconciler, "AssignmentStore 缺少与平台状态对账的 reconcile")

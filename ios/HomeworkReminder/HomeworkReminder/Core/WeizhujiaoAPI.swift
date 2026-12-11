@@ -142,9 +142,11 @@ enum WeizhujiaoAPI {
     private static func remoteStatus(from raw: Int) -> RemoteStatus {
         switch raw {
         case 1: return .pending
+        case 2: return .returned
         case 3: return .overdue
         case 4, 5: return .submitted
-        case 6: return .graded
+        case 6, 8: return .graded
+        case 7: return .makeup
         default: return .unknown
         }
     }
@@ -164,6 +166,7 @@ enum WeizhujiaoAPI {
     private static func request(
         urlString: String,
         openid: String,
+        attempt: Int = 0,
         completion: @escaping (Result<[String: Any], APIError>) -> Void
     ) {
         guard let url = URL(string: urlString) else {
@@ -176,10 +179,29 @@ enum WeizhujiaoAPI {
         request.setValue(ua, forHTTPHeaderField: "User-Agent")
         request.setValue("https://v18.teachermate.cn/wechat-pro-ssr/student/homework?openid=\(openid)", forHTTPHeaderField: "Referer")
 
+        func retryOrFail(_ error: APIError) {
+            // 微助教网络偶发连接重置，前两次失败自动重试（0.4s / 1.2s）
+            if attempt < 2 {
+                let delay = attempt == 0 ? 0.4 : 1.2
+                DispatchQueue.main.asyncAfter(deadline: .now() + delay) {
+                    request(urlString: urlString, openid: openid, attempt: attempt + 1, completion: completion)
+                }
+            } else {
+                completion(.failure(error))
+            }
+        }
+
         URLSession.shared.dataTask(with: request) { data, response, error in
             DispatchQueue.main.async {
                 if let error {
-                    completion(.failure(.http((error as NSError).code)))
+                    let code = (error as NSError).code
+                    // 断网/连接重置类错误才重试
+                    if code == NSURLErrorTimedOut || code == NSURLErrorNetworkConnectionLost
+                        || code == NSURLErrorCannotConnectToHost || code == NSURLErrorNotConnectedToInternet {
+                        retryOrFail(.http(code))
+                    } else {
+                        completion(.failure(.http(code)))
+                    }
                     return
                 }
                 let statusCode = (response as? HTTPURLResponse)?.statusCode ?? 0
@@ -188,10 +210,9 @@ enum WeizhujiaoAPI {
                     return
                 }
                 guard let data, !data.isEmpty else {
-                    completion(.failure(.invalidData))
+                    if statusCode >= 500 { retryOrFail(.http(statusCode)) } else { completion(.failure(.invalidData)) }
                     return
                 }
-                // 「登录信息失效，请退出后重试」也视为过期
                 if let text = String(data: data, encoding: .utf8),
                    text.contains("登录信息失效") || text.contains("请退出后重试") {
                     completion(.failure(.expired))
@@ -199,7 +220,7 @@ enum WeizhujiaoAPI {
                 }
                 guard statusCode == 200,
                       let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else {
-                    completion(.failure(.http(statusCode)))
+                    if statusCode >= 500 { retryOrFail(.http(statusCode)) } else { completion(.failure(.http(statusCode))) }
                     return
                 }
                 completion(.success(json))
