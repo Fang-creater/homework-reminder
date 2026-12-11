@@ -240,7 +240,7 @@ notification_manager = (SRC / "Core" / "NotificationManager.swift").read_text(en
 check("loginNotify." in notification_manager, "登录失效通知没有 12 小时去重")
 weizhujiao_api = (SRC / "Core" / "WeizhujiaoAPI.swift").read_text(encoding="utf-8")
 check("attempt: Int" in weizhujiao_api, "微助教接口没有重试")
-check("openid(fromText:" in weizhujiao_api, "微助教接口缺少裸 openid 解析")
+check("func openid(fromText" in weizhujiao_api, "微助教接口缺少裸 openid 解析")
 prior_art = (ROOT / "docs" / "PRIOR_ART.md").read_text(encoding="utf-8")
 check("Ru41" in prior_art and "hust-smartcourse-cli" in prior_art, "前人调研文档内容缺失")
 
