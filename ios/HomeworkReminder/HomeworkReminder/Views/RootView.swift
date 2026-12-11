@@ -1,5 +1,6 @@
 import Foundation
 import SwiftUI
+import UIKit
 
 /// 根视图：持有当前弹出的页面，处理外部链接、回到前台时重排通知、全局 toast。
 struct RootView: View {
@@ -9,6 +10,7 @@ struct RootView: View {
 
     @StateObject private var toastCenter = ToastCenter()
     @State private var sheet: RootSheet?
+    @State private var clipboardHint = false
 
     var body: some View {
         ZStack {
@@ -18,6 +20,45 @@ struct RootView: View {
                 onAdd: { sheet = .editor(nil) },
                 onSelect: { id in sheet = .detail(id) }
             )
+
+            if clipboardHint {
+                VStack {
+                    Button {
+                        clipboardHint = false
+                        sheet = .sources
+                    } label: {
+                        HStack(spacing: 8) {
+                            Image(systemName: "doc.on.clipboard")
+                                .font(.system(size: 13, weight: .semibold))
+                                .foregroundColor(Theme.accent)
+
+                            Text("检测到剪贴板里有链接，点这里导入微助教作业")
+                                .font(.system(size: 13, weight: .medium))
+                                .foregroundColor(Theme.ink)
+                                .lineLimit(1)
+
+                            Spacer(minLength: 4)
+
+                            Image(systemName: "chevron.right")
+                                .font(.system(size: 11, weight: .semibold))
+                                .foregroundColor(Theme.ink3)
+                        }
+                        .padding(.horizontal, 14)
+                        .frame(height: 44)
+                        .background(
+                            RoundedRectangle(cornerRadius: 14, style: .continuous)
+                                .fill(Theme.card)
+                                .shadow(color: Color.black.opacity(0.10), radius: 10, x: 0, y: 4)
+                        )
+                    }
+                    .buttonStyle(.plain)
+                    .padding(.horizontal, 16)
+                    .padding(.top, 6)
+
+                    Spacer()
+                }
+                .transition(.move(edge: .top).combined(with: .opacity))
+            }
 
             ToastOverlay()
         }
@@ -37,10 +78,32 @@ struct RootView: View {
                 // 退到后台时把网页登录 Cookie 存下来，下次启动继续用
                 CookieVault.shared.snapshot()
             }
+            if phase == .active {
+                detectClipboard()
+            }
         }
         .onAppear {
             NotificationCoordinator.reschedule()
             SyncCoordinator.shared.syncIfDue()
+            detectClipboard()
+        }
+    }
+
+    /// 只做「是否存在网址」的检测，不读取内容，所以不会弹 iOS 粘贴授权。
+    private func detectClipboard() {
+        guard UIPasteboard.general.hasStrings else {
+            clipboardHint = false
+            return
+        }
+        UIPasteboard.general.detectPatterns(for: [UIPasteboard.DetectionPattern.probableWebURL]) { result in
+            DispatchQueue.main.async {
+                switch result {
+                case .success(let patterns):
+                    clipboardHint = !patterns.isEmpty
+                case .failure:
+                    clipboardHint = false
+                }
+            }
         }
     }
 
@@ -84,6 +147,35 @@ struct RootView: View {
             sheet = nil
             SyncCoordinator.shared.syncNow { summary in
                 toastCenter.show(syncMessage(summary))
+            }
+        case .weizhujiao(let openid):
+            sheet = nil
+            readWeizhujiao(openid: openid)
+        }
+    }
+
+    /// 外部链接（快捷指令/分享）里带的是微助教链接或 openid：直接建数据源 + 调接口读
+    private func readWeizhujiao(openid: String) {
+        let url = "https://v18.teachermate.cn/wechat-pro-ssr/student/homework?openid=\(openid)"
+        if let existing = WebSourceStore.shared.sources.first(where: { $0.kind == .weizhujiao }) {
+            var updated = existing
+            updated.url = url
+            updated.needsLogin = false
+            WebSourceStore.shared.update(updated)
+        } else {
+            WebSourceStore.shared.add(WebSource(kind: .weizhujiao, url: url))
+        }
+
+        toastCenter.show("正在读取微助教…")
+        WeizhujiaoAPI.fetch(openid: openid) { result in
+            switch result {
+            case .success(let remotes):
+                let outcome = store.reconcile(remotes, source: .weizhujiao)
+                AppSettings.shared.lastAutoSync = Date()
+                NotificationCoordinator.reschedule()
+                toastCenter.show("微助教：新增 \(outcome.imported)，标记完成 \(outcome.completed)")
+            case .failure(let error):
+                toastCenter.show(error.localizedDescription)
             }
         }
     }

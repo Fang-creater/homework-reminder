@@ -30,7 +30,17 @@
 
 > 该平台作业接口没有公开文档，各项目都靠登录后的 Cookie 访问；所以我们采用「Cookie 可持久化 + 能重新登录」而不是硬编码接口。
 
-## 3. 作业提醒类产品（产品思路参考）
+## 3. 签到类项目（同一个 openid，不同的用途）
+
+| 项目 | 做了什么 | 我们借鉴了什么 |
+|---|---|---|
+| [zn-cn/wzj-sign-in-weixin](https://github.com/zn-cn/wzj-sign-in-weixin)、[suiqiansui/-](https://github.com/suiqiansui/-)、[cwywjg/Aggregate_check_in](https://github.com/cwywjg/Aggregate_check_in)、[ManiaciaChao/yatm](https://github.com/ManiaciaChao/yatm) | 「输入一次 openid 或含 openid 的链接，两小时内自动签到」——从微助教 H5 页面源码里找 `course-id`/`sign-id`，拼签到页 URL，带 `Openid` 头轮询 `active_signs`，再 POST 签到 | **同一套方法论**：从微助教页面链接里提取 openid → 直连 `wechat-api`。我们用它读作业（`/v1/homework/courses` + `/v1/homework?courseId=`），并用「服务号 H5 任意页面链接」都能取到 openid；另外把「链接/裸 openid 通过快捷指令直接丢给 App」也打通了 |
+| 关于「天天快答」 | 它是**微助教课堂内的快速问答功能**（PC/教师端发起），不是一个独立 App/接口；学生点在微信里打开的仍是微助教 H5 页面，URL 上同样带 `openid` | 所以「从天天快答页面网址分析」和我们「从微助教任意页面链接分析」是同一件事；不需要单独适配天天快答 |
+
+> 我们不实现自动签到/自动答题：本项目只做作业提醒，代签/代答既超出需求也有风险。
+> 需要的是「读取作业」这一半，和签到项目共用的就是 openid + `wechat-api` 这套。
+
+## 4. 作业提醒类产品（产品思路参考）
 
 | 项目 | 特点 | 我们的取舍 |
 |---|---|---|
