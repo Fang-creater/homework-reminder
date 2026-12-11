@@ -236,11 +236,11 @@ check("WeizhujiaoAPI.openid(fromText:" in deep_link, "快捷指令没有识别�
 root_view = (SRC / "Views" / "RootView.swift").read_text(encoding="utf-8")
 check("detectClipboard" in root_view, "主页没有剪贴板链接提示")
 check("detectPatterns" in root_view, "剪贴板检测没有使用不读内容的 detectPatterns")
-check("openid(fromText:" in weizhujiao, "微助教接口缺少裸 openid 解析")
 notification_manager = (SRC / "Core" / "NotificationManager.swift").read_text(encoding="utf-8")
 check("loginNotify." in notification_manager, "登录失效通知没有 12 小时去重")
 weizhujiao_api = (SRC / "Core" / "WeizhujiaoAPI.swift").read_text(encoding="utf-8")
 check("attempt: Int" in weizhujiao_api, "微助教接口没有重试")
+check("openid(fromText:" in weizhujiao_api, "微助教接口缺少裸 openid 解析")
 prior_art = (ROOT / "docs" / "PRIOR_ART.md").read_text(encoding="utf-8")
 check("Ru41" in prior_art and "hust-smartcourse-cli" in prior_art, "前人调研文档内容缺失")
 
