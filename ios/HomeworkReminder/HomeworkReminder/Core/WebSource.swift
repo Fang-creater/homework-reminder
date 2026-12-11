@@ -36,8 +36,8 @@ enum WebSourceKind: String, Codable, CaseIterable, Identifiable {
     /// 建议的起始页面（登录页或作业列表页），用户可改。
     var suggestedURL: String {
         switch self {
-        case .weizhujiao: return "https://www.teachermate.com.cn/user-login"
-        case .wecom: return ""
+        case .weizhujiao: return "https://v18.teachermate.cn/wechat-pro-ssr/student/homework"
+        case .wecom: return "https://smartcourse.hust.edu.cn/mooc-smartcourse/mooc-ans/mooc2/work/all-task"
         case .custom: return ""
         }
     }
@@ -45,9 +45,9 @@ enum WebSourceKind: String, Codable, CaseIterable, Identifiable {
     var loginHint: String {
         switch self {
         case .weizhujiao:
-            return "用微助教账号登录（邮箱 + 密码，或微信扫码）。登录后进入「我的作业」页面，再点「读取这一页」。"
+            return "微助教要进「学生端」才看得到各课堂作业（教师端没有）。\n在微信里打开微助教 →「我的作业」→ 右上角复制链接，把带 openid 的链接粘到这里（openid 1~2 小时会过期，过期后重新粘一次）。\n想长期免维护：用电脑采集器。"
         case .wecom:
-            return "把学校课程平台的作业列表页链接填进来（在企业微信里点右上角「···」复制链接，或从工作台在浏览器打开后复制）。需要登录时在这里登录，之后会记住。"
+            return "学在华科大课程平台：先在这里用统一身份认证登录一次，再进入「作业 → 全部作业」列表页，然后点「读取这一页」。\n登录态会保留，之后每 12 小时自动读取。"
         case .custom:
             return "任何能显示作业列表的网页都可以。登录一次后，App 会按设定的间隔自动打开并读取。"
         }
@@ -64,6 +64,8 @@ struct WebSource: Identifiable, Codable, Equatable {
     var lastSync: Date?
     var lastImported: Int
     var lastError: String?
+    /// 最近一次抓取的诊断信息（页面文字数 / 抓到的接口数 / 页面开头），排查「没找到作业」用。
+    var lastDebugText: String?
     var needsLogin: Bool
     var createdAt: Date
 
@@ -82,13 +84,14 @@ struct WebSource: Identifiable, Codable, Equatable {
         self.lastSync = nil
         self.lastImported = 0
         self.lastError = nil
+        self.lastDebugText = nil
         self.needsLogin = false
         self.createdAt = Date()
     }
 
     var statusText: String {
         if needsLogin { return "需要登录" }
-        if let error = lastError, !error.isEmpty { return "上次读取失败" }
+        if let error = lastError, !error.isEmpty { return error }
         guard let lastSync else { return "还没读取过" }
         return "上次读取：\(Formatting.deadlineText(lastSync, now: Date()))"
     }
@@ -139,12 +142,15 @@ final class WebSourceStore: ObservableObject {
         commit()
     }
 
-    func recordSync(_ id: UUID, imported: Int, error: String?, needsLogin: Bool) {
+    func recordSync(_ id: UUID, imported: Int, error: String?, needsLogin: Bool, debug: String? = nil) {
         guard let index = sources.firstIndex(where: { $0.id == id }) else { return }
         sources[index].lastSync = Date()
         sources[index].lastImported = imported
         sources[index].lastError = error
         sources[index].needsLogin = needsLogin
+        if let debug, !debug.isEmpty {
+            sources[index].lastDebugText = debug
+        }
         commit()
     }
 

@@ -1,0 +1,36 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>课程平台 · 我的作业</title>
+  <style>
+    body { font-family: -apple-system, "PingFang SC", sans-serif; margin: 0; background: #f6f7f9; color: #222; }
+    .loading { padding: 40px 16px; color: #999; font-size: 14px; }
+    .shell { padding: 16px; font-size: 14px; color: #666; }
+  </style>
+</head>
+<body>
+  <div id="app"><div class="loading">加载中…</div></div>
+
+  <script>
+    // 模拟 SPA：页面结构永远只有「加载中」，
+    // 真正的作业数据只在接口 JSON 里（虚拟列表 / 懒加载 / iframe 场景）。
+    var API = "__API_BASE__";
+
+    function grab(path) {
+      return fetch(API + "/" + path).then(function (response) {
+        return response.text();
+      });
+    }
+
+    Promise.all([grab("api/weizhujiao-homework.json"), grab("api/hust-work.json")])
+      .then(function () {
+        document.getElementById("app").innerHTML = '<div class="shell">作业列表</div>';
+      })
+      .catch(function (error) {
+        document.getElementById("app").innerHTML = '<div class="shell">加载失败</div>';
+      });
+  </script>
+</body>
+</html>

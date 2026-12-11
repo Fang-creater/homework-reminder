@@ -1,4 +1,4 @@
-﻿# 一键跑完所有本地测试（不需要 Mac、不需要手机）
+# 一键跑完所有本地测试（不需要 Mac、不需要手机）
 # 用法：powershell -ExecutionPolicy Bypass -File tools\run_all_checks.ps1
 
 $ErrorActionPreference = "Continue"
@@ -18,7 +18,7 @@ function Invoke-Step {
 }
 
 Invoke-Step "1/5 作业消息解析（15 条样例）" { node tools\parser_check.mjs }
-Invoke-Step "2/5 网页提取 → 解析（两种典型页面）" { python tools\extractor_check.py }
+Invoke-Step "2/5 网页提取 → 解析（DOM 卡片 / 表格 / SPA 接口 JSON）" { python tools\extractor_check.py }
 Invoke-Step "3/5 网页文本 → 桥接 JSON" {
     $raw = Join-Path $env:TEMP "hw-raw-items.json"
     $out = Join-Path $env:TEMP "hw-assignments.json"

@@ -24,6 +24,8 @@ struct WebLoginView: View {
     @State private var errorMessage: String?
     @State private var preview: CapturePreview?
     @State private var didImport = false
+    @State private var showDiagnostics = false
+    @State private var diagnosticsText = ""
 
     var body: some View {
         VStack(spacing: 0) {
@@ -48,6 +50,17 @@ struct WebLoginView: View {
             ToastOverlay()
         }
         .onAppear(perform: startIfNeeded)
+        .alert("没找到作业", isPresented: $showDiagnostics) {
+            Button("复制诊断信息") {
+                UIPasteboard.general.string = diagnosticsText
+                toastCenter.show("诊断信息已复制")
+            }
+            Button("好", role: .cancel) {}
+        } message: {
+            Text(diagnosticsText.isEmpty
+                 ? "确认已经登录，并且停留在「我的作业 / 作业列表」页面，再点「读取这一页」。"
+                 : diagnosticsText)
+        }
         .sheet(item: $preview, onDismiss: handlePreviewDismiss) { item in
             CapturePreviewSheet(items: item.items) {
                 importPreview(item)
@@ -144,8 +157,8 @@ struct WebLoginView: View {
             switch result {
             case .success(let snapshot):
                 handleCapture(snapshot)
-            case .failure:
-                failCapture()
+            case .failure(let error):
+                failCapture(debug: nil, reason: error.localizedDescription)
             }
         }
     }
@@ -153,7 +166,7 @@ struct WebLoginView: View {
     private func handleCapture(_ snapshot: WebPageSnapshot) {
         let parsed = parseItems(snapshot.items)
         guard !parsed.isEmpty else {
-            failCapture()
+            failCapture(debug: snapshot.debug?.summary, reason: nil)
             return
         }
         let currentURL = model.webView.url?.absoluteString ?? snapshot.url
@@ -170,9 +183,16 @@ struct WebLoginView: View {
         return results
     }
 
-    private func failCapture() {
-        errorMessage = "没找到作业，确认已经登录并打开「我的作业/作业列表」页面"
-        sourceStore.recordSync(source.id, imported: 0, error: "页面上没找到作业", needsLogin: false)
+    private func failCapture(debug: String?, reason: String?) {
+        let message = reason ?? "没找到作业，确认已经登录并打开「我的作业/作业列表」页面"
+        errorMessage = message
+        diagnosticsText = debug ?? message
+        if let debug, !debug.isEmpty {
+            sourceStore.recordSync(source.id, imported: 0, error: "没找到作业", needsLogin: false, debug: debug)
+        } else {
+            sourceStore.recordSync(source.id, imported: 0, error: message, needsLogin: false)
+        }
+        showDiagnostics = true
     }
 
     // MARK: - 导入

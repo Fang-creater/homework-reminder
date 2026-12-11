@@ -76,13 +76,25 @@ final class SyncCoordinator: ObservableObject {
             case .success(let snapshot):
                 let imported = self.importItems(snapshot.items, source: source)
                 summary.webImported += imported
+                let debug = snapshot.debug?.summary ?? ""
                 if snapshot.items.isEmpty {
                     summary.failed.append(source.name)
-                    WebSourceStore.shared.recordSync(source.id, imported: imported, error: "页面上没有找到作业", needsLogin: true)
-                } else if imported == 0 {
-                    WebSourceStore.shared.recordSync(source.id, imported: 0, error: nil, needsLogin: false)
+                    let title = snapshot.title.isEmpty ? "无标题页面" : snapshot.title
+                    WebSourceStore.shared.recordSync(
+                        source.id,
+                        imported: 0,
+                        error: "没找到作业（\(title)）",
+                        needsLogin: false,
+                        debug: debug
+                    )
                 } else {
-                    WebSourceStore.shared.recordSync(source.id, imported: imported, error: nil, needsLogin: false)
+                    WebSourceStore.shared.recordSync(
+                        source.id,
+                        imported: imported,
+                        error: nil,
+                        needsLogin: false,
+                        debug: debug
+                    )
                 }
             case .failure(let error):
                 summary.failed.append(source.name)

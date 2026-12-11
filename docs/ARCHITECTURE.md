@@ -208,8 +208,10 @@ NotificationCoordinator.reschedule()   →  本地通知
 ### 9.2 关键文件
 
 - `Core/WebSource.swift`：`WebSourceKind`（微助教 / 企业微信课程平台 / 自定义）、`WebSource`（url、enabled、lastSync、lastError、needsLogin）、`WebSourceStore`（本地 JSON）。
-- `Core/WebCaptureService.swift`：隐藏 WebView 抓取 + `extract(from:)` 供登录页使用；30s 超时；`WKWebsiteDataStore.default()` 持久化登录。
-- `Core/WebExtractor.swift`：从 Bundle 读 `Resources/extractor.js`（同步进 App 包），带字符串兜底。
+- `Core/WebCaptureService.swift`：隐藏 WebView 抓取 + `extract(from:)` 供登录页使用；40s 超时；页面渲染轮询（最长 ~20s）+ 自动滚动；`WKWebsiteDataStore.default()` 持久化登录；返回 `CaptureDebug` 诊断。
+- `Core/WebExtractor.swift`：由 `tools/generate_extractor_swift.py` 从 `Resources/extractor.js`、`Resources/netcapture.js` 生成两个字符串常量（避免依赖 .js 是否进了 App 包）。
+- `Resources/extractor.js`：App 与 PC 采集器共用的提取脚本（DOM + 接口 JSON 两条路径）。
+- `Resources/netcapture.js`：`.atDocumentStart` 注入，记录 fetch/XHR 返回的作业 JSON 到 `window.__hwNet`。
 - `Core/AutoSync.swift`：`SyncCoordinator` 串行跑「所有网页数据源 → 桥接」；`BackgroundSync` 注册/排期 `BGAppRefreshTask`，`Info.plist` 里声明 `BGTaskSchedulerPermittedIdentifiers` 与 `UIBackgroundModes=fetch`。
 - `Resources/extractor.js`：App 与 PC 采集器共用的提取脚本。
 
@@ -220,7 +222,12 @@ NotificationCoordinator.reschedule()   →  本地通知
 3. 按父节点结构聚类，取候选最多的那一类，视为同一张列表里的卡片/行；
 4. 从候选向上收敛到「一张卡片」（父节点文本 ≤200 字、子节点 ≤6 个、且父节点本身不是列表）；
 5. 卡片文本按直接子元素**换行拼接**，让解析器能区分「标题 / 截止 / 状态」；
-6. 去重、最多 60 条；一页都没命中时退回整页文本（解析器仍能兜住一条）。
+6. 去重、最多 60 条；一页都没命中时退回整页文本（少于 120 字视为空页面，避免「加载中…」被当成作业）。
+7. **接口 JSON 路径（v3）**：遍历 `window.__hwNet`（含同源 iframe）里的 JSON，找「标题字段 + 时间字段」共存的对象，
+   组装成「标题 / 课程：… / 截止时间：…」文本；字段候选包括 `homeworkName/workName/workTitle/title/name` 与
+   `endTime/end_time/deadline/dueTime/closeTime/expireTime/limitTime` 等，兼容 ISO、时间戳（秒/毫秒）、`12月15日`。
+   DOM 抽不到、或接口条目明显更多时优先用接口数据。
+8. **诊断**：`extractor.js` 回传 `debug`（页面字数、卡片数、接口条数、接口地址、页面开头），App 失败时展示并支持复制。
 
 测试：`python tools/extractor_check.py` 用两种典型页面（卡片列表 / 表格）跑「Edge 渲染 → 提取 → 解析」，
 `node tools/parser_check.mjs` 跑 15 条消息样例。

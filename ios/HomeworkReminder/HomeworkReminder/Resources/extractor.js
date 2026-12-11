@@ -171,26 +171,199 @@
     return items;
   }
 
+  // ---- 从网络 JSON 里找作业（SPA 平台的主要来源）----
+
+  var NET_TITLE_KEYS = ["homeworkName", "workName", "workTitle", "taskName", "taskTitle", "assignmentName", "assignmentTitle", "paperName", "examName", "activityName", "subject", "title", "name"];
+  var NET_COURSE_KEYS = ["courseName", "courseTitle", "className", "teamName", "course", "class"];
+  var NET_TIME_KEYS = ["endTime", "end_time", "endDate", "end_date", "deadline", "deadlineTime", "dueTime", "dueDate", "due_time", "finishTime", "finish_time", "closeTime", "close_time", "expireTime", "expire_time", "expiredTime", "limitTime", "submitEndTime", "stopTime", "workEndTime", "endTimestamp", "expireAt", "closedAt"];
+
+  function pad2(value) {
+    return (value < 10 ? "0" : "") + value;
+  }
+
+  function pickStringValue(node, keys) {
+    for (var i = 0; i < keys.length; i += 1) {
+      var value = node[keys[i]];
+      if (typeof value === "string") {
+        var trimmed = value.trim();
+        if (trimmed.length >= 2 && trimmed.length <= 100) return trimmed;
+      }
+    }
+    return "";
+  }
+
+  function normalizeTimeValue(value) {
+    if (value === null || value === undefined) return "";
+    if (typeof value === "number" && isFinite(value)) {
+      var stamp = value < 100000000000 ? value * 1000 : value;
+      var date = new Date(stamp);
+      if (isNaN(date.getTime())) return "";
+      return date.getFullYear() + "-" + pad2(date.getMonth() + 1) + "-" + pad2(date.getDate()) + " " + pad2(date.getHours()) + ":" + pad2(date.getMinutes());
+    }
+    if (typeof value === "object") {
+      return normalizeTimeValue(value.time || value.value || value.date || value.timestamp || value.seconds);
+    }
+    var text = String(value).trim();
+    if (!text) return "";
+    if (/^\d{10,13}$/.test(text)) return normalizeTimeValue(Number(text));
+    var iso = /^(\d{4})-(\d{1,2})-(\d{1,2})[T\s](\d{1,2}):(\d{2})/.exec(text);
+    if (iso) return iso[1] + "-" + pad2(Number(iso[2])) + "-" + pad2(Number(iso[3])) + " " + pad2(Number(iso[4])) + ":" + iso[5];
+    if (/^\d{4}[-/年]\d{1,2}[-/月]\d{1,2}/.test(text)) return text;
+    if (/\d{1,2}\s*月\s*\d{1,2}\s*日?/.test(text)) return text;
+    return "";
+  }
+
+  function pickTimeValue(node, keys) {
+    for (var i = 0; i < keys.length; i += 1) {
+      if (!Object.prototype.hasOwnProperty.call(node, keys[i])) continue;
+      var normalized = normalizeTimeValue(node[keys[i]]);
+      if (normalized) return normalized;
+    }
+    return "";
+  }
+
+  function walkJson(node, depth, out, inheritedCourse) {
+    if (!node || depth > 7 || out.length > 80) return;
+    if (Array.isArray(node)) {
+      for (var i = 0; i < node.length; i += 1) walkJson(node[i], depth + 1, out, inheritedCourse);
+      return;
+    }
+    if (typeof node !== "object") return;
+
+    var ownCourse = pickStringValue(node, NET_COURSE_KEYS);
+    var course = ownCourse || inheritedCourse || "";
+    var title = pickStringValue(node, NET_TITLE_KEYS);
+    if (title) {
+      var deadline = pickTimeValue(node, NET_TIME_KEYS);
+      if (deadline) {
+        out.push({
+          title: title,
+          course: course,
+          deadline: deadline,
+          href: typeof node.url === "string" ? node.url : ""
+        });
+      }
+    }
+
+    for (var key in node) {
+      if (!Object.prototype.hasOwnProperty.call(node, key)) continue;
+      if (key === "answer" || key === "answers" || key === "content" || key === "attachments") continue;
+      walkJson(node[key], depth + 1, out, course);
+    }
+  }
+
+  /** 主页面 + 同源 iframe 里记录到的接口数据。 */
+  function allNetEntries() {
+    var lists = [];
+    function push(list) {
+      if (list && list.length) lists.push(list);
+    }
+    push(window.__hwNet);
+    try {
+      for (var i = 0; i < window.frames.length; i += 1) {
+        try {
+          push(window.frames[i].__hwNet);
+        } catch (error) {
+          /* 跨域 iframe 拿不到 */
+        }
+      }
+    } catch (error) {
+      /* ignore */
+    }
+    var merged = [];
+    for (var j = 0; j < lists.length; j += 1) {
+      for (var k = 0; k < lists[j].length; k += 1) merged.push(lists[j][k]);
+    }
+    return merged;
+  }
+
+  function jsonItemsFromNet() {
+    var net = allNetEntries();
+    var items = [];
+    var seen = {};
+    for (var i = 0; i < net.length; i += 1) {
+      var root = net[i].json;
+      if (!root) continue;
+      var found = [];
+      walkJson(root, 0, found);
+      for (var j = 0; j < found.length; j += 1) {
+        var key = found[j].title + "|" + found[j].deadline;
+        if (seen[key]) continue;
+        seen[key] = true;
+        items.push({
+          text: found[j].title + "\n课程：" + (found[j].course || "未分类") + "\n截止时间：" + found[j].deadline,
+          href: found[j].href,
+          source: "json"
+        });
+        if (items.length >= 80) return items;
+      }
+    }
+    return items;
+  }
+
   function fallbackItems() {
     var text = textOf(document.body);
+    try {
+      for (var i = 0; i < window.frames.length; i += 1) {
+        try {
+          var frameText = textOf(window.frames[i].document.body);
+          if (frameText && frameText.length > 20) text += "\n" + frameText;
+        } catch (error) {
+          /* 跨域 iframe */
+        }
+      }
+    } catch (error) {
+      /* ignore */
+    }
     if (!text) return [];
+    // 「加载中…」这类占位文本不算内容，避免把空页面当成一条作业
+    var meaningful = text.replace(/加载中|加载失败|loading|请稍候/gi, "").replace(/\s+/g, "");
+    if (meaningful.length < 120) return [];
     return [{ text: text.slice(0, 1500), href: location.href }];
   }
 
+  function debugPayload(domItems, jsonItems, chosen) {
+    var bodyText = textOf(document.body);
+    var net = allNetEntries();
+    return {
+      readyState: document.readyState,
+      textLength: bodyText.length,
+      textSnippet: bodyText.slice(0, 300),
+      domCount: domItems.length,
+      jsonCount: jsonItems.length,
+      chosen: chosen,
+      netCount: net.length,
+      netUrls: net.slice(0, 8).map(function (entry) {
+        return String(entry.url || "").slice(0, 160);
+      })
+    };
+  }
+
   try {
-    var found = buildItems();
-    if (!found.length) found = fallbackItems();
+    var domItems = buildItems();
+    var jsonItems = jsonItemsFromNet();
+    // DOM 抓到就用 DOM；DOM 没抓到、或 JSON 明显更全时用 JSON。
+    var items = domItems;
+    var chosen = "dom";
+    if (!domItems.length || jsonItems.length >= domItems.length + 3) {
+      if (jsonItems.length) {
+        items = jsonItems;
+        chosen = "json";
+      }
+    }
+    if (!items.length) items = fallbackItems();
     return JSON.stringify({
       title: document.title || "",
       url: location.href,
-      items: found
+      items: items,
+      debug: debugPayload(domItems, jsonItems, chosen)
     });
   } catch (error) {
     return JSON.stringify({
       title: document.title || "",
       url: location.href,
       items: [],
-      error: String(error)
+      debug: { readyState: document.readyState, error: String(error) }
     });
   }
 })();

@@ -100,6 +100,29 @@ python bridge\collector.py             # 抓一次，生成 bridge/assignments.j
 
 ---
 
+## 读取失败怎么排查（v3 新增）
+
+数据源读取失败时，App 会弹「没找到作业」，正文就是诊断信息，例如：
+
+```
+页面状态：complete
+页面文字：1268 字
+页面卡片：0 条
+接口作业：4 条
+抓到的接口：3 个
+采用：接口数据
+接口地址：
+https://app.teachermate.com.cn/wechat-pro-ssr/v1/homework/courses
+页面开头：我的作业 加载中…
+```
+
+- 点「**复制诊断信息**」发我，我就能判断是「没登录 / 页面没渲染 / 接口没抓到 / 字段名不认识」。
+- 也可以把页面 HTML 存下来发我：作业页 → `F12` → Console 执行
+  `copy(document.documentElement.outerHTML)` → 存成 `page.html`，再跑
+  `python tools\test_saved_page.py page.html --platform 企业微信`。
+
+---
+
 ## 哪些东西没法在这台 Windows 上自动测
 
 - **Swift 编译**、真机通知、`BGAppRefreshTask` 实际调度时刻 —— 需要 Mac / 真机；

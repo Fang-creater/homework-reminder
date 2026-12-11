@@ -108,7 +108,53 @@ App「设置 → 数据源 → 电脑采集器」填地址即可（App 也会按
 
 **自定义网页**：任何能显示作业列表的网页都行（教务系统、其他平台）。
 
-## 7. 下一步（需要你提供的）
+## 8. 真实平台适配记录（v3，2026-12）
+
+拿到你给的两个真实入口后，我抓了它们的页面和前端代码，结论如下。
+
+### 8.1 学在华科大课程平台（企业微信课程平台）
+
+- 入口：`https://smartcourse.hust.edu.cn/mooc-smartcourse/mooc-ans/mooc2/work/all-task`
+- 未登录会 302 到统一身份认证：`https://pass.hust.edu.cn/cas/login?service=http://smartcourse.hust.edu.cn/fyportal-smartcourse/sso/hust`
+  → 所以在 App 的 WebView 里**登录一次**（CAS 会话有效期通常好几天），之后复用 Cookie 即可。
+- 作业详情页形态：`.../mooc-ans/mooc2/work/dowork?courseId=...&classId=...&workId=...&answerId=...`
+- 页面是前端渲染的，作业数据来自它的 XHR/fetch JSON，**不在首屏 HTML 里**。
+
+### 8.2 微助教学生端
+
+- 学生端 H5：`https://v18.teachermate.cn/wechat-pro-ssr/student/homework?openid=...`
+- 前端资源/接口域名：`https://app.teachermate.com.cn/wechat-pro-ssr`
+- 从它的前端代码里能确认学生作业接口：
+  - `GET /v1/homework/courses`（我的作业课程列表）
+  - `GET /v1/homework/{hId}`（作业详情）
+  - 字段名：`homeworkName`、`endTime`、`courseName`、`submitStatus` 等
+- **教师端没有作业列表**（你遇到的「登录成教师端」问题就在这里）；必须用学生端链接。
+- 学生端链接里的 `openid` **1~2 小时就过期**，所以：
+  - App 里用「粘带 openid 的学生端链接」能读到一次；
+  - 12 小时自动刷新大概率会失效 → 需要重新粘一次，或者用电脑采集器长期挂着。
+
+### 8.3 为什么之前「有作业却提示没找到」
+
+两个平台都是 SPA（首屏只有「加载中」），而 v2 的抓取是「页面加载完 2.5 秒后抓 DOM」：
+懒加载/虚拟列表还没渲染出来 → DOM 里没有作业 → 返回空。这就是你看到的现象。
+
+### 8.4 v3 的修法
+
+1. **页面脚本前注入 `netcapture.js`**：记录 `fetch` / `XMLHttpRequest` 返回的作业 JSON（微助教的 `/v1/homework/courses`、课程平台的任务列表都会被抓到）。
+2. **等真正渲染完再抓**：轮询页面（最长约 20 秒），中途自动滚到底部触发懒加载；不再固定等 2.5 秒。
+3. **两条提取路径**：先按 DOM 卡片抽；抽不到就用接口 JSON 里 `homeworkName/workName + endTime/deadline + courseName` 这类字段组合成「标题 / 课程 / 截止」，同一套中文解析器。
+4. **诊断信息**：读取失败时会弹「没找到作业」，里面写清「页面文字多少字 / 页面卡片几条 / 接口作业几条 / 抓到几个接口 / 页面开头」，并支持一键复制。
+   把这些复制给我，或者把页面 HTML 发我，就能精准定位。
+5. 顺带支持同源 iframe、时间戳（秒/毫秒）、ISO 时间、`title/workTitle` 等不同字段名。
+
+### 8.5 你现在的正确配置
+
+| 数据源 | 填什么 | 说明 |
+|---|---|---|
+| 企业微信课程平台 | `https://smartcourse.hust.edu.cn/mooc-smartcourse/mooc-ans/mooc2/work/all-task` | 登录一次 CAS，进「全部作业」页点「读取这一页」 |
+| 微助教 | 微信里复制的学生端链接（含 `openid`） | 必须学生端；openid 过期就重新粘；长期建议电脑采集器 |
+
+## 9. 下一步（需要你提供的）
 
 - 如果你把**学校课程平台的作业页链接**和（可选）一份页面 HTML 发我，我可以写专用适配器：
   直接调它的 JSON 接口，比通用 DOM 提取更稳、更快（微助教/课程平台各写一个）。

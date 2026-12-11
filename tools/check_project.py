@@ -84,7 +84,7 @@ def strip_strings(text: str) -> str:
 for path in swift_files:
     text = path.read_text(encoding="utf-8")
     code = strip_strings(text)
-    check(text.count("{") == text.count("}"), f"{path.name}: 花括号不平衡 {text.count('{')} vs {text.count('}')}")
+    check(code.count("{") == code.count("}"), f"{path.name}: 花括号不平衡 {code.count('{')} vs {code.count('}')}")
     check(code.count("(") == code.count(")"), f"{path.name}: 圆括号不平衡 {code.count('(')} vs {code.count(')')}")
     check(text.strip().endswith("}"), f"{path.name}: 文件结尾不像是完整的类型定义")
     check("\ufffd" not in text, f"{path.name}: 含替换字符（编码损坏）")
@@ -105,6 +105,7 @@ for relative in [
     "HomeworkReminder/Core/AutoSync.swift",
     "HomeworkReminder/Core/WebExtractor.swift",
     "HomeworkReminder/Resources/extractor.js",
+    "HomeworkReminder/Resources/netcapture.js",
     "HomeworkReminder/Views/Theme.swift",
     "HomeworkReminder/Views/RootView.swift",
     "HomeworkReminder/Views/AssignmentListView.swift",
@@ -147,15 +148,35 @@ extractor_js = (SRC / "Resources" / "extractor.js").read_text(encoding="utf-8")
 check("DATE_RE" in extractor_js, "extractor.js 缺少日期识别")
 check("JSON.stringify" in extractor_js, "extractor.js 没有返回 JSON")
 check("cardOf" in extractor_js, "extractor.js 缺少卡片收敛逻辑")
+check("jsonItemsFromNet" in extractor_js, "extractor.js 缺少接口 JSON 提取")
+check("NET_TIME_KEYS" in extractor_js, "extractor.js 缺少时间字段映射")
+
+netcapture_js = (SRC / "Resources" / "netcapture.js").read_text(encoding="utf-8")
+check("__hwNet" in netcapture_js, "netcapture.js 没有记录到 __hwNet")
+check("XMLHttpRequest" in netcapture_js, "netcapture.js 没有 hook XHR")
+check("window.fetch" in netcapture_js, "netcapture.js 没有 hook fetch")
 
 web_extractor_swift = (SRC / "Core" / "WebExtractor.swift").read_text(encoding="utf-8")
 check("generate_extractor_swift.py" in web_extractor_swift, "WebExtractor.swift 不是由脚本生成的")
 check('"#' not in extractor_js, 'extractor.js 含有 "#，会提前结束 Swift 原始字符串')
 check('"""' not in extractor_js, "extractor.js 含有三引号，无法嵌入 Swift")
-check(web_extractor_swift.count('#"""') == 1, "WebExtractor.swift 原始字符串起始定界符异常")
-check(web_extractor_swift.count('"""#') == 1, "WebExtractor.swift 原始字符串结束定界符异常")
-for line in [item.strip() for item in extractor_js.splitlines() if item.strip()][:3]:
-    check(line in web_extractor_swift, f"WebExtractor.swift 与 extractor.js 不同步：{line[:24]}")
+check('"#' not in netcapture_js, 'netcapture.js 含有 "#，会提前结束 Swift 原始字符串')
+check('"""' not in netcapture_js, "netcapture.js 含有三引号，无法嵌入 Swift")
+check(web_extractor_swift.count('#"""') == 2, "WebExtractor.swift 原始字符串起始定界符数量不对")
+check(web_extractor_swift.count('"""#') == 2, "WebExtractor.swift 原始字符串结束定界符数量不对")
+check("static let netCapture" in web_extractor_swift, "WebExtractor.swift 缺少 netCapture")
+for source_name, source_text in (("extractor.js", extractor_js), ("netcapture.js", netcapture_js)):
+    for line in [item.strip() for item in source_text.splitlines() if item.strip()][:3]:
+        check(line in web_extractor_swift, f"WebExtractor.swift 与 {source_name} 不同步：{line[:24]}")
+check((ROOT / "tools" / "fixtures" / "spa-homework.html").exists(), "缺少 SPA 测试页面")
+
+# JS 语法检查（比数括号可靠）
+import subprocess
+
+for js_name, js_text in (("extractor.js", extractor_js), ("netcapture.js", netcapture_js)):
+    js_path = SRC / "Resources" / js_name
+    result = subprocess.run(["node", "--check", str(js_path)], capture_output=True, text=True, encoding="utf-8", errors="replace")
+    check(result.returncode == 0, f"{js_name} 语法错误：{(result.stderr or '').strip()[:200]}")
 
 # 视图里引用的核心 API 是否存在
 core_api = {
@@ -176,6 +197,8 @@ core_api = {
     "SyncCoordinator": ["static let shared", "func syncNow(", "func syncIfDue("],
     "BackgroundSync": ["static func register()", "static func scheduleNext()"],
     "WebCaptureService": ["static let shared", "static func extract(from", "func capture("],
+    "CaptureDebug": ["var summary: String"],
+    "WebExtractor": ["static let script", "static let netCapture"],
 }
 for model, needles in core_api.items():
     sources = [p.read_text(encoding="utf-8") for p in swift_files]
