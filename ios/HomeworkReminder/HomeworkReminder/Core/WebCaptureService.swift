@@ -109,17 +109,22 @@ final class WebCaptureService: NSObject, WKNavigationDelegate {
     private var pollCount = 0
     private var didAutoRetry = false
     private var targetURL: URL?
+    private var currentSourceID: UUID?
+    private var autoLoginEnabled = false
+    private var didAttemptAutoLogin = false
 
     // MARK: - 后台/自动读取：加载 URL 再提取
 
     func capture(
         urlString: String,
+        sourceID: UUID? = nil,
+        autoLogin: Bool = false,
         timeout: TimeInterval = 40,
         completion: @escaping (Result<WebPageSnapshot, Error>) -> Void
     ) {
         guard Thread.isMainThread else {
             DispatchQueue.main.async { [weak self] in
-                self?.capture(urlString: urlString, timeout: timeout, completion: completion)
+                self?.capture(urlString: urlString, sourceID: sourceID, autoLogin: autoLogin, timeout: timeout, completion: completion)
             }
             return
         }
@@ -138,6 +143,9 @@ final class WebCaptureService: NSObject, WKNavigationDelegate {
         self.pollCount = 0
         self.didAutoRetry = false
         self.targetURL = url
+        self.currentSourceID = sourceID
+        self.autoLoginEnabled = autoLogin
+        self.didAttemptAutoLogin = false
 
         // 先恢复上次持久化的 Cookie（会话 Cookie 也能恢复），再加载页面
         CookieVault.shared.ensureRestored { [weak self] in
@@ -275,6 +283,35 @@ final class WebCaptureService: NSObject, WKNavigationDelegate {
             )
 
             if self.isLoginPage(snapshot) {
+                // 有保存的账号密码并且开了自动登录 → 试着自动填表 + 识别验证码登录一次
+                if !self.didAttemptAutoLogin,
+                   self.autoLoginEnabled,
+                   let sourceID = self.currentSourceID,
+                   let credential = CredentialVault.shared.credential(for: sourceID) {
+                    self.didAttemptAutoLogin = true
+                    CASLoginService.attemptAutoLogin(webView: webView, credential: credential) { ok in
+                        guard ok else {
+                            self.finish(.failure(CaptureError.needsLogin))
+                            return
+                        }
+                        DispatchQueue.main.asyncAfter(deadline: .now() + 5) {
+                            let current = webView.url?.absoluteString ?? ""
+                            if CASLoginService.isLoginPage(url: current) {
+                                self.finish(.failure(CaptureError.needsLogin))
+                                return
+                            }
+                            // 登录成功：回到目标页继续读
+                            self.didHandleFinish = false
+                            self.pollCount = 0
+                            if let target = self.targetURL {
+                                webView.load(URLRequest(url: target, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: 20))
+                            } else {
+                                self.beginWaitingForRender()
+                            }
+                        }
+                    }
+                    return
+                }
                 self.finish(.failure(CaptureError.needsLogin))
                 return
             }

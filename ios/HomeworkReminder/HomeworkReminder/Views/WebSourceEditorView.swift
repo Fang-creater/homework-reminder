@@ -16,6 +16,9 @@ struct WebSourceEditorView: View {
 
     @State private var kind: WebSourceKind
     @State private var url: String
+    @State private var username = ""
+    @State private var password = ""
+    @State private var autoLogin = false
     @State private var showDeleteConfirm = false
 
     init(mode: Mode) {
@@ -27,6 +30,10 @@ struct WebSourceEditorView: View {
         case .edit(let source):
             _kind = State(initialValue: source.kind)
             _url = State(initialValue: source.url)
+            let credential = CredentialVault.shared.credential(for: source.id)
+            _username = State(initialValue: credential?.username ?? "")
+            _password = State(initialValue: credential?.password ?? "")
+            _autoLogin = State(initialValue: source.autoLogin)
         }
     }
 
@@ -39,6 +46,9 @@ struct WebSourceEditorView: View {
                     kindCard
                     urlCard
                     hintCard
+                    if kind == .wecom {
+                        credentialCard
+                    }
 
                     if case .edit = mode {
                         deleteButton
@@ -257,6 +267,59 @@ struct WebSourceEditorView: View {
         )
     }
 
+    // MARK: - 自动登录（课程平台）
+
+    private var credentialCard: some View {
+        Card(padding: 16) {
+            VStack(alignment: .leading, spacing: 10) {
+                Text("自动登录（可选）")
+                    .font(.system(size: 15, weight: .regular))
+                    .foregroundColor(Theme.ink2)
+
+                TextField("学号 / 人员编号", text: $username)
+                    .font(.system(size: 15, weight: .regular))
+                    .foregroundColor(Theme.ink)
+                    .textInputAutocapitalization(.never)
+                    .autocorrectionDisabled(true)
+                    .padding(.horizontal, 12)
+                    .frame(height: 40)
+                    .background(
+                        RoundedRectangle(cornerRadius: 10, style: .continuous)
+                            .fill(Theme.bg)
+                    )
+
+                SecureField("密码", text: $password)
+                    .font(.system(size: 15, weight: .regular))
+                    .foregroundColor(Theme.ink)
+                    .padding(.horizontal, 12)
+                    .frame(height: 40)
+                    .background(
+                        RoundedRectangle(cornerRadius: 10, style: .continuous)
+                            .fill(Theme.bg)
+                    )
+
+                Toggle(isOn: $autoLogin) {
+                    VStack(alignment: .leading, spacing: 3) {
+                        Text("自动识别验证码并登录")
+                            .font(.system(size: 14, weight: .regular))
+                            .foregroundColor(Theme.ink)
+                        Text("失败时会停在登录页，你只需要手动输入验证码。")
+                            .font(.system(size: 11.5, weight: .regular))
+                            .foregroundColor(Theme.ink2)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+                }
+                .tint(Theme.accent)
+
+                Text("账号密码只保存在本机 Keychain，不上传；不填则只自动填写、不自动提交。")
+                    .font(.system(size: 11.5, weight: .regular))
+                    .foregroundColor(Theme.ink3)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+        }
+    }
+
     // MARK: - 删除
 
     private var deleteButton: some View {
@@ -300,18 +363,33 @@ struct WebSourceEditorView: View {
     private func save() {
         guard isURLValid else { return }
         let finalURL = trimmedURL
+        let sourceID: UUID
 
         switch mode {
         case .create:
-            sourceStore.add(WebSource(kind: kind, url: finalURL))
+            let source = WebSource(kind: kind, url: finalURL)
+            sourceStore.add(source)
+            sourceID = source.id
         case .edit(let source):
             var updated = source
             updated.kind = kind
             updated.url = finalURL
+            updated.autoLoginEnabled = kind == .wecom ? autoLogin : nil
             if updated.name == source.kind.displayName {
                 updated.name = kind.displayName
             }
             sourceStore.update(updated)
+            sourceID = source.id
+        }
+
+        if kind == .wecom, !username.trimmingCharacters(in: .whitespaces).isEmpty,
+           !password.isEmpty {
+            CredentialVault.shared.save(
+                CredentialVault.Credential(username: username.trimmingCharacters(in: .whitespaces), password: password),
+                for: sourceID
+            )
+        } else {
+            CredentialVault.shared.delete(for: sourceID)
         }
 
         dismiss()
@@ -319,6 +397,7 @@ struct WebSourceEditorView: View {
 
     private func deleteSource() {
         guard case .edit(let source) = mode else { return }
+        CredentialVault.shared.delete(for: source.id)
         sourceStore.delete(id: source.id)
         dismiss()
     }

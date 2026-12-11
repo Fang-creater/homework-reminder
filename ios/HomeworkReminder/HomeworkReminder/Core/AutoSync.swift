@@ -112,7 +112,11 @@ final class SyncCoordinator: ObservableObject {
             return
         }
 
-        WebCaptureService.shared.capture(urlString: source.url) { [weak self] result in
+        WebCaptureService.shared.capture(
+            urlString: source.url,
+            sourceID: source.id,
+            autoLogin: source.autoLogin
+        ) { [weak self] result in
             guard let self else { return }
             var summary = summary
             switch result {

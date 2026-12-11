@@ -106,6 +106,9 @@ for relative in [
     "HomeworkReminder/Core/WebExtractor.swift",
     "HomeworkReminder/Core/WeizhujiaoAPI.swift",
     "HomeworkReminder/Core/CookieVault.swift",
+    "HomeworkReminder/Core/CredentialVault.swift",
+    "HomeworkReminder/Core/CaptchaOCR.swift",
+    "HomeworkReminder/Core/CASLogin.swift",
     "HomeworkReminder/Resources/extractor.js",
     "HomeworkReminder/Resources/netcapture.js",
     "HomeworkReminder/Views/Theme.swift",
@@ -211,7 +214,22 @@ core_api = {
     "CookieVault": ["func ensureRestored(", "func snapshot(", "SecItemAdd", "httpCookieStore"],
     "RemoteStatus": ["case pending", "case overdue", "case submitted", "case graded"],
     "RemoteAssignment": ["var externalID", "var status"],
+    "CredentialVault": ["func save(", "func credential(for sourceID:", "SecItemAdd"],
+    "CaptchaOCR": ["VNRecognizeTextRequest", "func recognize("],
+    "CASLoginService": ["#un", "#pd", "#code", "index_login_btn", "func attemptAutoLogin("],
 }
+
+capture_source = (SRC / "Core" / "WebCaptureService.swift").read_text(encoding="utf-8")
+check("didAttemptAutoLogin" in capture_source, "抓取服务没有自动登录尝试")
+check("CASLoginService.attemptAutoLogin" in capture_source, "抓取服务没有调用 CAS 自动登录")
+source_list_view = (SRC / "Views" / "WebSourceListView.swift").read_text(encoding="utf-8")
+check("handlePastedWeizhujiao" in source_list_view, "数据源页缺少微助教粘贴入口")
+check("PasteButton(payloadType: String.self)" in source_list_view, "微助教粘贴入口不是 PasteButton")
+editor_view = (SRC / "Views" / "WebSourceEditorView.swift").read_text(encoding="utf-8")
+check("CredentialVault.shared.save" in editor_view, "编辑页没有保存账号密码")
+login_view = (SRC / "Views" / "WebLoginView.swift").read_text(encoding="utf-8")
+check("handleNavigation" in login_view, "登录页没有自动填写逻辑")
+check("loginHintBar" in login_view, "登录页没有自动登录提示条")
 
 reconciler = (SRC / "Core" / "AssignmentStore.swift").read_text(encoding="utf-8")
 check("func reconcile(" in reconciler, "AssignmentStore 缺少与平台状态对账的 reconcile")

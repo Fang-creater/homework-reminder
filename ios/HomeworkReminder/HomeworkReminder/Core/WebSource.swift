@@ -45,7 +45,7 @@ enum WebSourceKind: String, Codable, CaseIterable, Identifiable {
     var loginHint: String {
         switch self {
         case .weizhujiao:
-            return "微助教要学生端，才看得到各课堂作业（教师端没有）。\n做法：微信打开微助教 →「我的作业」→ 右上角复制链接（带 openid），粘贴到这里。\nApp 会直接调微助教接口读取，不需要打开网页；openid 1~2 小时过期，过期后重贴一次即可。\n想长期免维护：用电脑采集器。"
+            return "微助教要学生端，才看得到各课堂作业（教师端没有）。\n做法：微信打开微助教 →「我的作业」→ 右上角 ··· → 复制链接，回到「数据源」点「微助教：复制链接后点这里」。\nApp 直接调微助教接口读取，不需要打开网页；openid 1~2 小时过期，过期后重新复制一次。\n（iOS 第三方 App 无法直接拿微信公众号的登录授权，复制链接是最省事、也是唯一稳定的方式；想彻底免操作就用电脑采集器。）"
         case .wecom:
             return "学在华科大课程平台：先在这里用统一身份认证登录一次，再进入「作业 → 全部作业」列表页，然后点「读取这一页」。\n登录态会保存（含会话 Cookie），App 重启后自动恢复；万一过期，点进数据源重新登录一次。"
         case .custom:
@@ -68,6 +68,10 @@ struct WebSource: Identifiable, Codable, Equatable {
     var lastDebugText: String?
     var needsLogin: Bool
     var createdAt: Date
+    /// 是否允许用保存的账号密码 + 验证码识别自动登录（仅课程平台这类需要登录的网页）
+    var autoLoginEnabled: Bool?
+
+    var autoLogin: Bool { autoLoginEnabled ?? false }
 
     init(
         id: UUID = UUID(),
@@ -87,6 +91,7 @@ struct WebSource: Identifiable, Codable, Equatable {
         self.lastDebugText = nil
         self.needsLogin = false
         self.createdAt = Date()
+        self.autoLoginEnabled = nil
     }
 
     var statusText: String {

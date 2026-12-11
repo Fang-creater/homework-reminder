@@ -28,6 +28,8 @@ struct WebLoginView: View {
     @State private var showDiagnostics = false
     @State private var diagnosticsText = ""
     @State private var diagnosticsSummary = ""
+    @State private var loginHint: String?
+    @State private var didAutoAttempt = false
 
     var body: some View {
         VStack(spacing: 0) {
@@ -38,11 +40,17 @@ struct WebLoginView: View {
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
                 .background(Theme.card)
                 .overlay(alignment: .top) {
-                    if let errorMessage {
-                        errorBar(errorMessage)
-                            .allowsHitTesting(false)
-                            .transition(.opacity)
+                    VStack(spacing: 0) {
+                        if let errorMessage {
+                            errorBar(errorMessage)
+                                .allowsHitTesting(false)
+                        }
+                        if let loginHint {
+                            loginHintBar(loginHint)
+                                .allowsHitTesting(false)
+                        }
                     }
+                    .transition(.opacity)
                 }
         }
         .background(Theme.bg.ignoresSafeArea())
@@ -51,7 +59,10 @@ struct WebLoginView: View {
         .overlay {
             ToastOverlay()
         }
-        .onAppear(perform: startIfNeeded)
+        .onAppear {
+            model.onNavigate = handleNavigation
+            startIfNeeded()
+        }
         .alert("没找到作业", isPresented: $showDiagnostics) {
             Button("复制诊断信息") {
                 UIPasteboard.general.string = diagnosticsText
@@ -130,6 +141,54 @@ struct WebLoginView: View {
         .padding(.vertical, 10)
         .frame(maxWidth: .infinity, alignment: .leading)
         .background(Theme.warn.opacity(0.10))
+    }
+
+    private func loginHintBar(_ message: String) -> some View {
+        HStack(spacing: 8) {
+            Image(systemName: "person.badge.key")
+                .font(.system(size: 13, weight: .semibold))
+                .foregroundColor(Theme.accent)
+
+            Text(message)
+                .font(.system(size: 12.5, weight: .regular))
+                .foregroundColor(Theme.ink)
+                .fixedSize(horizontal: false, vertical: true)
+
+            Spacer(minLength: 0)
+        }
+        .padding(.horizontal, 14)
+        .padding(.vertical, 10)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(Theme.accent.opacity(0.08))
+    }
+
+    // MARK: - 登录页自动填写 / 自动登录
+
+    private func handleNavigation(_ url: URL) {
+        let address = url.absoluteString
+        guard CASLoginService.isLoginPage(url: address) else {
+            loginHint = nil
+            return
+        }
+        guard let credential = CredentialVault.shared.credential(for: source.id) else {
+            loginHint = "已打开登录页。点「编辑」填一次学号密码，之后会自动填写。"
+            return
+        }
+
+        CASLoginService.fill(webView: model.webView, username: credential.username, password: credential.password) { filled in
+            guard filled else { return }
+            if source.autoLogin && !didAutoAttempt {
+                didAutoAttempt = true
+                loginHint = "正在识别验证码并自动登录…"
+                CASLoginService.attemptAutoLogin(webView: model.webView, credential: credential) { submitted in
+                    loginHint = submitted
+                        ? "已提交登录，稍等页面加载…"
+                        : "验证码自动识别失败，请手动输入验证码后点「登录」"
+                }
+            } else {
+                loginHint = "已填好账号密码，请输入验证码后点「登录」"
+            }
+        }
     }
 
     // MARK: - 起始地址
@@ -318,8 +377,9 @@ private struct WebViewContainer: UIViewRepresentable {
 }
 
 /// 持有登录用的 WKWebView，保证能拿到同一个实例执行提取脚本。
-final class WebViewModel: NSObject, ObservableObject, WKUIDelegate {
+final class WebViewModel: NSObject, ObservableObject, WKUIDelegate, WKNavigationDelegate {
     let webView: WKWebView
+    var onNavigate: ((URL) -> Void)?
 
     private var didStart = false
 
@@ -334,8 +394,14 @@ final class WebViewModel: NSObject, ObservableObject, WKUIDelegate {
         super.init()
 
         webView.uiDelegate = self
+        webView.navigationDelegate = self
         webView.allowsBackForwardNavigationGestures = true
         webView.allowsLinkPreview = true
+    }
+
+    func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
+        guard let url = webView.url else { return }
+        onNavigate?(url)
     }
 
     func loadIfNeeded(_ urlString: String) {

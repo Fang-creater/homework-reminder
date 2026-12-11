@@ -32,6 +32,7 @@ struct WebSourceListView: View {
             ScrollView(showsIndicators: false) {
                 VStack(alignment: .leading, spacing: 14) {
                     introBar
+                    pasteWeizhujiaoCard
                     autoSyncCard
                     sourcesSection
                     bridgeCard
@@ -323,6 +324,68 @@ struct WebSourceListView: View {
         .frame(maxWidth: .infinity)
         .padding(.horizontal, 24)
         .padding(.vertical, 28)
+    }
+
+    // MARK: - 微助教：粘贴链接直接读
+
+    private var pasteWeizhujiaoCard: some View {
+        Card(padding: 14) {
+            VStack(alignment: .leading, spacing: 8) {
+                HStack(spacing: 6) {
+                    Image(systemName: "doc.on.clipboard")
+                        .font(.system(size: 13, weight: .semibold))
+                        .foregroundColor(Theme.accent)
+
+                    Text("微助教：复制链接后点这里")
+                        .font(.system(size: 14, weight: .semibold))
+                        .foregroundColor(Theme.ink)
+                }
+
+                Text("微信里「微助教 → 我的作业」右上角 ··· → 复制链接；回来点下面的按钮，App 会直接调接口读取（不用打开网页）。")
+                    .font(.system(size: 11.5, weight: .regular))
+                    .foregroundColor(Theme.ink2)
+                    .lineSpacing(2)
+                    .fixedSize(horizontal: false, vertical: true)
+
+                PasteButton(payloadType: String.self) { strings in
+                    guard let text = strings.first else { return }
+                    handlePastedWeizhujiao(text)
+                }
+                .buttonBorderShape(.roundedRectangle(radius: 10))
+                .controlSize(.large)
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+        }
+    }
+
+    private func handlePastedWeizhujiao(_ text: String) {
+        guard let url = firstWeizhujiaoURL(in: text), WeizhujiaoAPI.openid(from: url) != nil else {
+            toastCenter.show("没找到微助教链接（需要带 openid 的学生端链接）")
+            return
+        }
+        if let existing = sourceStore.sources.first(where: { $0.kind == .weizhujiao }) {
+            var updated = existing
+            updated.url = url
+            updated.needsLogin = false
+            sourceStore.update(updated)
+            readWeizhujiao(updated)
+        } else {
+            let created = WebSource(kind: .weizhujiao, url: url)
+            sourceStore.add(created)
+            readWeizhujiao(created)
+        }
+    }
+
+    private func firstWeizhujiaoURL(in text: String) -> String? {
+        guard let regex = try? NSRegularExpression(pattern: #"https?://[^\s，,。；;、）)】]+"#) else { return nil }
+        let nsText = text as NSString
+        for match in regex.matches(in: text, options: [], range: NSRange(location: 0, length: nsText.length)) {
+            let candidate = nsText.substring(with: match.range)
+            if candidate.contains("teachermate") && candidate.contains("openid=") {
+                return candidate
+            }
+        }
+        return nil
     }
 
     // MARK: - 电脑采集器
