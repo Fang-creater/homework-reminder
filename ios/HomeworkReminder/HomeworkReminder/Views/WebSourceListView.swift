@@ -480,18 +480,18 @@ struct WebSourceListView: View {
         toastCenter.show("正在读取微助教…")
         WeizhujiaoAPI.fetch(openid: openid) { result in
             switch result {
-            case .success(let assignments):
-                let imported = AssignmentStore.shared.importAssignments(assignments)
+            case .success(let remotes):
+                let outcome = AssignmentStore.shared.reconcile(remotes, source: .weizhujiao)
                 sourceStore.recordSync(
                     source.id,
-                    imported: imported,
+                    imported: outcome.imported,
                     error: nil,
                     needsLogin: false,
-                    debug: "微助教接口：读到 \(assignments.count) 项"
+                    debug: "微助教接口：\(remotes.count) 项（新增 \(outcome.imported)，更新 \(outcome.updated)，标记完成 \(outcome.completed)）"
                 )
                 settings.lastAutoSync = Date()
                 NotificationCoordinator.reschedule()
-                toastCenter.show(imported > 0 ? "微助教：已导入 \(imported) 项" : "微助教：没有新的待办")
+                toastCenter.show(syncMessage(imported: outcome.imported, completed: outcome.completed))
             case .failure(let error):
                 let expired: Bool
                 if case .expired = error { expired = true } else { expired = false }
@@ -506,6 +506,13 @@ struct WebSourceListView: View {
         }
     }
 
+    private func syncMessage(imported: Int, completed: Int) -> String {
+        if imported > 0 && completed > 0 { return "新增 \(imported) 项，标记完成 \(completed) 项" }
+        if imported > 0 { return "已导入 \(imported) 项" }
+        if completed > 0 { return "平台已交的 \(completed) 项已自动标记完成" }
+        return "没有新作业"
+    }
+
     private func startSync() {
         guard !sync.isSyncing else { return }
         SyncCoordinator.shared.syncNow { summary in
@@ -517,8 +524,14 @@ struct WebSourceListView: View {
         if !summary.failed.isEmpty {
             return "部分数据源需要重新登录"
         }
+        if summary.totalImported > 0 && summary.completed > 0 {
+            return "新增 \(summary.totalImported) 项，标记完成 \(summary.completed) 项"
+        }
         if summary.totalImported > 0 {
             return "已同步 \(summary.totalImported) 项"
+        }
+        if summary.completed > 0 {
+            return "平台已交的 \(summary.completed) 项已自动标记完成"
         }
         return "没有新作业"
     }

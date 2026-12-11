@@ -10,6 +10,7 @@ struct WebLoginView: View {
         let id = UUID()
         let url: String
         let items: [ParsedAssignment]
+        let doneRemotes: [RemoteAssignment]
     }
 
     @EnvironmentObject private var store: AssignmentStore
@@ -63,7 +64,7 @@ struct WebLoginView: View {
                  : diagnosticsSummary)
         }
         .sheet(item: $preview, onDismiss: handlePreviewDismiss) { item in
-            CapturePreviewSheet(items: item.items) {
+            CapturePreviewSheet(items: item.items, completedCount: item.doneRemotes.count) {
                 importPreview(item)
             }
         }
@@ -180,19 +181,17 @@ struct WebLoginView: View {
         WeizhujiaoAPI.fetch(openid: openid) { result in
             isCapturing = false
             switch result {
-            case .success(let assignments):
-                let imported = store.importAssignments(assignments)
+            case .success(let remotes):
+                let outcome = store.reconcile(remotes, source: .weizhujiao)
                 sourceStore.recordSync(
                     source.id,
-                    imported: imported,
+                    imported: outcome.imported,
                     error: nil,
                     needsLogin: false,
-                    debug: "微助教接口：读到 \(assignments.count) 项待办"
+                    debug: "微助教接口：\(remotes.count) 项（新增 \(outcome.imported)，更新 \(outcome.updated)，标记完成 \(outcome.completed)）"
                 )
                 settings.lastAutoSync = Date()
-                toastCenter.show(imported > 0
-                                 ? "微助教：已导入 \(imported) 项"
-                                 : "微助教：没有新的待办作业")
+                toastCenter.show(summaryMessage(imported: outcome.imported, completed: outcome.completed))
                 dismiss()
             case .failure(let error):
                 if case .expired = error {
@@ -205,9 +204,29 @@ struct WebLoginView: View {
         }
     }
 
+    private func summaryMessage(imported: Int, completed: Int) -> String {
+        if imported > 0 && completed > 0 { return "已同步：新增 \(imported) 项，标记完成 \(completed) 项" }
+        if imported > 0 { return "已导入 \(imported) 项" }
+        if completed > 0 { return "平台已交的 \(completed) 项已自动标记完成" }
+        return "没有新作业"
+    }
+
     private func handleCapture(_ snapshot: WebPageSnapshot) {
+        let doneRemotes = snapshot.items.compactMap { item -> RemoteAssignment? in
+            guard item.remoteStatus.isDoneOnPlatform else { return nil }
+            let identity = AssignmentParser.identity(from: item.text)
+            guard identity.title != "未命名作业" else { return nil }
+            return RemoteAssignment(
+                title: identity.title,
+                course: identity.course,
+                deadline: nil,
+                status: item.remoteStatus,
+                notes: "平台状态：\(item.remoteStatus.displayName)"
+            )
+        }
+
         let parsed = parseItems(snapshot.items)
-        guard !parsed.isEmpty else {
+        guard !parsed.isEmpty || !doneRemotes.isEmpty else {
             let reason = snapshot.items.isEmpty
                 ? nil
                 : "页面里有 \(snapshot.items.count) 条候选，但没解析出截止时间"
@@ -215,12 +234,12 @@ struct WebLoginView: View {
             return
         }
         let currentURL = model.webView.url?.absoluteString ?? snapshot.url
-        preview = CapturePreview(url: currentURL, items: parsed)
+        preview = CapturePreview(url: currentURL, items: parsed, doneRemotes: doneRemotes)
     }
 
     private func parseItems(_ items: [CapturedItem]) -> [ParsedAssignment] {
         var results: [ParsedAssignment] = []
-        for item in items.prefix(80) {
+        for item in items.prefix(80) where !item.remoteStatus.isDoneOnPlatform {
             let text = item.text.trimmingCharacters(in: .whitespacesAndNewlines)
             guard text.count >= 4 else { continue }
             results.append(contentsOf: AssignmentParser.parse(text, defaultSource: source.kind.taskSource))
@@ -256,6 +275,9 @@ struct WebLoginView: View {
     private func importPreview(_ item: CapturePreview) {
         let assignments = item.items.map { $0.makeAssignment(reminders: settings.defaultReminders) }
         let imported = store.importAssignments(assignments)
+        let completed = item.doneRemotes.isEmpty
+            ? 0
+            : store.reconcile(item.doneRemotes, source: source.kind.taskSource).completed
 
         var updated = sourceStore.sources.first(where: { $0.id == source.id }) ?? source
         let currentURL = item.url.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -263,11 +285,17 @@ struct WebLoginView: View {
             updated.url = currentURL
         }
         sourceStore.update(updated)
-        sourceStore.recordSync(source.id, imported: imported, error: nil, needsLogin: false)
+        sourceStore.recordSync(
+            source.id,
+            imported: imported,
+            error: nil,
+            needsLogin: false,
+            debug: "对账：新增 \(imported)，标记完成 \(completed)"
+        )
         settings.lastAutoSync = Date()
 
         didImport = true
-        toastCenter.show(imported > 0 ? "已导入 \(imported) 项" : "没有新作业")
+        toastCenter.show(summaryMessage(imported: imported, completed: completed))
     }
 
     private func handlePreviewDismiss() {
@@ -340,6 +368,7 @@ final class WebViewModel: NSObject, ObservableObject, WKUIDelegate {
 
 private struct CapturePreviewSheet: View {
     let items: [ParsedAssignment]
+    let completedCount: Int
     let onImport: () -> Void
 
     @Environment(\.dismiss) private var dismiss
@@ -371,6 +400,12 @@ private struct CapturePreviewSheet: View {
                     Text("确认后导入到作业列表，重复的会自动跳过。")
                         .font(.system(size: 12.5, weight: .regular))
                         .foregroundColor(Theme.ink2)
+
+                    if completedCount > 0 {
+                        Text("其中 \(completedCount) 项平台上已提交/已完成，导入后会自动标记完成。")
+                            .font(.system(size: 12.5, weight: .regular))
+                            .foregroundColor(Theme.accent)
+                    }
 
                     Card {
                         VStack(spacing: 0) {

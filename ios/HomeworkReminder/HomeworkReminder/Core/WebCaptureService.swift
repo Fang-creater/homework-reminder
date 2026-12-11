@@ -46,12 +46,24 @@ struct CapturedItem: Decodable, Equatable {
     let titleHint: String?
     /// "dom" 还是 "json"
     let source: String?
+    /// 页面上的状态提示："pending" / "overdue" / "submitted" / "unknown"
+    let status: String?
 
-    init(text: String, href: String? = nil, titleHint: String? = nil, source: String? = nil) {
+    init(text: String, href: String? = nil, titleHint: String? = nil, source: String? = nil, status: String? = nil) {
         self.text = text
         self.href = href
         self.titleHint = titleHint
         self.source = source
+        self.status = status
+    }
+
+    var remoteStatus: RemoteStatus {
+        switch (status ?? "").lowercased() {
+        case "submitted": return .submitted
+        case "overdue": return .overdue
+        case "pending": return .pending
+        default: return .unknown
+        }
     }
 }
 

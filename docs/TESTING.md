@@ -132,6 +132,10 @@ https://app.teachermate.com.cn/wechat-pro-ssr/v1/homework/courses
   `copy(document.documentElement.outerHTML)` → 存成 `page.html`，再跑
   `python tools\test_saved_page.py page.html --platform 企业微信`。
 
+| 16 | 平台对账·自动完成 | 在平台上把某个作业交掉，回到 App 点「立即读取」 | 该作业进「已完成」，备注里有「平台状态：已提交（自动标记完成）」；toast 显示「标记完成 1 项」 |
+| 17 | 平台对账·逾期 | 找一个平台上未提交、截止已过的作业，读取一次 | 出现在「已逾期」组，pill 显示「逾期 X」 |
+| 18 | 对账不重复 | 连续读取两次 | 第二次只更新状态，不新增、不改回你手动完成的任务 |
+
 ---
 
 ## 哪些东西没法在这台 Windows 上自动测

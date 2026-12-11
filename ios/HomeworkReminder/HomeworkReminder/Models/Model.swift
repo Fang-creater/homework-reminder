@@ -157,6 +157,30 @@ struct QuietHours: Codable, Equatable {
     }
 }
 
+/// 平台侧的作业状态（每次同步后更新，用于「平台已提交 → App 自动标记完成」）。
+enum RemoteStatus: String, Codable {
+    case pending
+    case overdue
+    case submitted
+    case graded
+    case unknown
+
+    var displayName: String {
+        switch self {
+        case .pending: return "未提交"
+        case .overdue: return "已超时"
+        case .submitted: return "已提交"
+        case .graded: return "已评分"
+        case .unknown: return "未知"
+        }
+    }
+
+    /// 平台上已经交过/批改过 → App 里应该算完成
+    var isDoneOnPlatform: Bool {
+        self == .submitted || self == .graded
+    }
+}
+
 // MARK: - 作业
 
 struct Assignment: Identifiable, Codable, Equatable, Hashable {
@@ -171,6 +195,8 @@ struct Assignment: Identifiable, Codable, Equatable, Hashable {
     var completedAt: Date?
     /// 桥接同步时平台侧的作业 id，用于去重与更新。
     var externalID: String?
+    /// 最近一次从平台读到的状态（未完成/已超时/已提交/已评分）。
+    var remoteStatus: RemoteStatus?
 
     init(
         id: UUID = UUID(),
@@ -182,7 +208,8 @@ struct Assignment: Identifiable, Codable, Equatable, Hashable {
         reminders: [ReminderOffset] = ReminderOffset.defaults,
         createdAt: Date = Date(),
         completedAt: Date? = nil,
-        externalID: String? = nil
+        externalID: String? = nil,
+        remoteStatus: RemoteStatus? = nil
     ) {
         self.id = id
         self.title = title
@@ -194,6 +221,7 @@ struct Assignment: Identifiable, Codable, Equatable, Hashable {
         self.createdAt = createdAt
         self.completedAt = completedAt
         self.externalID = externalID
+        self.remoteStatus = remoteStatus
     }
 
     var isCompleted: Bool { completedAt != nil }

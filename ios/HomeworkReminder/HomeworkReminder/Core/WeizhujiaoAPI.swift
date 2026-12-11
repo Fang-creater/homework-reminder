@@ -45,8 +45,8 @@ enum WeizhujiaoAPI {
         return components.queryItems?.first(where: { $0.name.lowercased() == "openid" })?.value
     }
 
-    /// 读取所有课堂的作业，转成 App 的 Assignment。
-    static func fetch(openid: String, completion: @escaping (Result<[Assignment], APIError>) -> Void) {
+    /// 读取所有课堂的作业（含已提交/已评分的，交给对账逻辑判断是否标记完成）。
+    static func fetch(openid: String, completion: @escaping (Result<[RemoteAssignment], APIError>) -> Void) {
         guard !openid.isEmpty else {
             DispatchQueue.main.async { completion(.failure(.missingOpenid)) }
             return
@@ -79,8 +79,8 @@ enum WeizhujiaoAPI {
         courses: [[String: Any]],
         index: Int,
         openid: String,
-        collected: [Assignment],
-        completion: @escaping (Result<[Assignment], APIError>) -> Void
+        collected: [RemoteAssignment],
+        completion: @escaping (Result<[RemoteAssignment], APIError>) -> Void
     ) {
         guard index < courses.count else {
             DispatchQueue.main.async { completion(.success(collected)) }
@@ -105,8 +105,8 @@ enum WeizhujiaoAPI {
             case .success(let json):
                 if let list = json["homeworkList"] as? [[String: Any]] {
                     for item in list {
-                        if let assignment = makeAssignment(item, courseName: courseName) {
-                            next.append(assignment)
+                        if let remote = makeRemote(item, courseName: courseName) {
+                            next.append(remote)
                         }
                     }
                 }
@@ -115,29 +115,38 @@ enum WeizhujiaoAPI {
         }
     }
 
-    private static func makeAssignment(_ item: [String: Any], courseName: String) -> Assignment? {
+    private static func makeRemote(_ item: [String: Any], courseName: String) -> RemoteAssignment? {
         guard let title = (item["name"] as? String)?.trimmingCharacters(in: .whitespacesAndNewlines),
               !title.isEmpty,
               let deadlineText = item["deadline"] as? String,
               let deadline = parseDate(deadlineText) else {
             return nil
         }
-        let status = item["status"] as? Int ?? 0
-        // 只保留「未完成(1)」和「已超时(3)」；已提交/已评分等不再提醒
-        guard status == 1 || status == 3 else { return nil }
-
-        var notes = "微助教 · \(courseName.isEmpty ? "未分类" : courseName) · \(status == 3 ? "已超时" : "未完成")"
+        let rawStatus = item["status"] as? Int ?? 0
+        let status = remoteStatus(from: rawStatus)
+        let course = courseName.isEmpty ? "未分类" : courseName
+        var notes = "微助教 · \(course) · \(status.displayName)"
         if let submitTime = item["submitTime"] as? String {
             notes += "\n提交时间：\(submitTime)"
         }
-        return Assignment(
+        return RemoteAssignment(
             title: title,
             course: courseName,
-            source: .weizhujiao,
             deadline: deadline,
-            notes: notes,
-            reminders: AppSettings.shared.defaultReminders
+            externalID: item["id"] as? String,
+            status: status,
+            notes: notes
         )
+    }
+
+    private static func remoteStatus(from raw: Int) -> RemoteStatus {
+        switch raw {
+        case 1: return .pending
+        case 3: return .overdue
+        case 4, 5: return .submitted
+        case 6: return .graded
+        default: return .unknown
+        }
     }
 
     private static func parseDate(_ text: String) -> Date? {

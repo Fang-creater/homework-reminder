@@ -5,12 +5,14 @@ import UIKit
 struct SyncSummary {
     var webImported = 0
     var bridgeImported = 0
+    /// 平台显示已提交 → App 自动标记完成的条数
+    var completed = 0
     var failed: [String] = []
     var attempted = 0
     var date = Date()
 
     var totalImported: Int { webImported + bridgeImported }
-    var isEmpty: Bool { totalImported == 0 && failed.isEmpty }
+    var isEmpty: Bool { totalImported == 0 && completed == 0 && failed.isEmpty }
 }
 
 /// 统一调度「读取数据源 + 桥接 + 重排通知」。
@@ -76,15 +78,16 @@ final class SyncCoordinator: ObservableObject {
                 guard let self else { return }
                 var summary = summary
                 switch result {
-                case .success(let assignments):
-                    let imported = AssignmentStore.shared.importAssignments(assignments)
-                    summary.webImported += imported
+                case .success(let remotes):
+                    let outcome = AssignmentStore.shared.reconcile(remotes, source: .weizhujiao)
+                    summary.webImported += outcome.imported
+                    summary.completed += outcome.completed
                     WebSourceStore.shared.recordSync(
                         source.id,
-                        imported: imported,
+                        imported: outcome.imported,
                         error: nil,
                         needsLogin: false,
-                        debug: "微助教接口：读到 \(assignments.count) 项待办（未完成 / 已超时）"
+                        debug: "微助教接口：\(remotes.count) 项（新增 \(outcome.imported)，更新 \(outcome.updated)，标记完成 \(outcome.completed)）"
                     )
                 case .failure(let error):
                     summary.failed.append(source.name)
@@ -116,8 +119,10 @@ final class SyncCoordinator: ObservableObject {
             case .success(let snapshot):
                 let outcome = self.importItems(snapshot.items, source: source)
                 summary.webImported += outcome.imported
+                summary.completed += outcome.completed
                 let debug = snapshot.debug?.summary ?? ""
                 let title = snapshot.title.isEmpty ? "无标题页面" : snapshot.title
+                let reconcileNote = "对账：新增 \(outcome.imported)，更新 \(outcome.updated)，标记完成 \(outcome.completed)"
                 if snapshot.items.isEmpty {
                     summary.failed.append(source.name)
                     WebSourceStore.shared.recordSync(
@@ -127,7 +132,7 @@ final class SyncCoordinator: ObservableObject {
                         needsLogin: false,
                         debug: debug
                     )
-                } else if outcome.parsed == 0 {
+                } else if outcome.parsed == 0 && outcome.completed == 0 {
                     summary.failed.append(source.name)
                     WebSourceStore.shared.recordSync(
                         source.id,
@@ -142,7 +147,7 @@ final class SyncCoordinator: ObservableObject {
                         imported: outcome.imported,
                         error: nil,
                         needsLogin: false,
-                        debug: debug
+                        debug: debug + "\n" + reconcileNote
                     )
                 }
             case .failure(let error):
@@ -167,15 +172,45 @@ final class SyncCoordinator: ObservableObject {
         }
     }
 
-    private func importItems(_ items: [CapturedItem], source: WebSource) -> (imported: Int, parsed: Int) {
-        var assignments: [Assignment] = []
+    /// 把网页抓到的条目分成「待办」和「平台上已提交」，分别入库 / 对账标记完成。
+    private func importItems(
+        _ items: [CapturedItem],
+        source: WebSource
+    ) -> (imported: Int, parsed: Int, updated: Int, completed: Int) {
+        var remotes: [RemoteAssignment] = []
+
         for item in items.prefix(80) {
             let text = item.text.trimmingCharacters(in: .whitespacesAndNewlines)
             guard text.count >= 4 else { continue }
+
+            if item.remoteStatus.isDoneOnPlatform {
+                let identity = AssignmentParser.identity(from: text)
+                guard identity.title != "未命名作业" else { continue }
+                remotes.append(RemoteAssignment(
+                    title: identity.title,
+                    course: identity.course,
+                    deadline: nil,
+                    status: item.remoteStatus,
+                    notes: "平台状态：\(item.remoteStatus.displayName)"
+                ))
+                continue
+            }
+
             let parsed = AssignmentParser.parse(text, defaultSource: source.kind.taskSource)
-            assignments.append(contentsOf: parsed.map { $0.makeAssignment(reminders: AppSettings.shared.defaultReminders) })
+            for assignment in parsed {
+                remotes.append(RemoteAssignment(
+                    title: assignment.title,
+                    course: assignment.course,
+                    deadline: assignment.deadline,
+                    status: item.remoteStatus == .unknown ? .pending : item.remoteStatus,
+                    notes: assignment.notes
+                ))
+            }
         }
-        return (AssignmentStore.shared.importAssignments(assignments), assignments.count)
+
+        let outcome = AssignmentStore.shared.reconcile(remotes, source: source.kind.taskSource)
+        let parsedCount = remotes.filter { $0.deadline != nil && !$0.status.isDoneOnPlatform }.count
+        return (outcome.imported, parsedCount, outcome.updated, outcome.completed)
     }
 
     // MARK: - 桥接

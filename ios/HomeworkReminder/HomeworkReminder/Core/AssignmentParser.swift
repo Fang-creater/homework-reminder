@@ -70,6 +70,16 @@ enum AssignmentParser {
         TaskSource.detect(in: text)
     }
 
+    /// 只取标题和课程（用于「平台已提交」的行：不需要截止时间也能匹配本地作业）。
+    static func identity(from text: String) -> (title: String, course: String) {
+        let course = extractCourse(from: text)
+        var title = extractTitle(from: text)
+        if !course.isEmpty {
+            title = title.replacingOccurrences(of: "《\(course)》", with: course)
+        }
+        return (title, course)
+    }
+
     // MARK: - 组装单项
 
     private static func makeParsed(

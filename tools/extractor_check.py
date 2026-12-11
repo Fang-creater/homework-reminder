@@ -172,10 +172,15 @@ def main() -> None:
                     print("  ✗ SPA 场景没有走接口 JSON 提取")
                     failures += 1
             if fixture.name == "hust-countdown.html":
-                # 5 行里 已提交/已完成 各 1 行，应剩 3 条
-                if len(items) != 3:
-                    print(f"  ✗ 倒计时页面应提取 3 条（跳过已提交/已完成），实际 {len(items)} 条")
+                # 5 行都要提取（含已提交/已完成，交给 App 对账自动标记完成）
+                if len(items) != 5:
+                    print(f"  ✗ 倒计时页面应提取 5 条，实际 {len(items)} 条")
                     failures += 1
+                statuses = {str(item.get("status", "")) for item in items}
+                if "submitted" not in statuses:
+                    print("  ✗ 没有识别出「已提交/已完成」状态")
+                    failures += 1
+                print(f"  状态集合：{sorted(statuses)}")
     finally:
         server.shutdown()
 

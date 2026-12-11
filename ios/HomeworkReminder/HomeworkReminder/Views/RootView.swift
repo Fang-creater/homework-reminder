@@ -90,10 +90,16 @@ struct RootView: View {
 
     private func syncMessage(_ summary: SyncSummary) -> String {
         if !summary.failed.isEmpty {
-            return "部分数据源没读成功，点「设置 → 数据源」看看是否需要重新登录"
+            return "部分数据源没读成功，点右上角「数据源」看看是否需要重新登录"
+        }
+        if summary.totalImported > 0 && summary.completed > 0 {
+            return "新增 \(summary.totalImported) 项，标记完成 \(summary.completed) 项"
         }
         if summary.totalImported > 0 {
             return "已同步 \(summary.totalImported) 项作业"
+        }
+        if summary.completed > 0 {
+            return "平台已交的 \(summary.completed) 项已自动标记完成"
         }
         return "同步完成，没有新作业"
     }

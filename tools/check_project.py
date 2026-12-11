@@ -209,7 +209,19 @@ core_api = {
     "WebExtractor": ["static let script", "static let netCapture"],
     "WeizhujiaoAPI": ["static func openid(", "static func fetch(openid:", "case expired", "wechat-api/v1/homework"],
     "CookieVault": ["func ensureRestored(", "func snapshot(", "SecItemAdd", "httpCookieStore"],
+    "RemoteStatus": ["case pending", "case overdue", "case submitted", "case graded"],
+    "RemoteAssignment": ["var externalID", "var status"],
 }
+
+reconciler = (SRC / "Core" / "AssignmentStore.swift").read_text(encoding="utf-8")
+check("func reconcile(" in reconciler, "AssignmentStore 缺少与平台状态对账的 reconcile")
+check("isDoneOnPlatform" in reconciler, "对账没有使用「平台已提交」判断")
+check("自动标记完成" in reconciler, "对账没有给自动完成写备注")
+weizhujiao = (SRC / "Core" / "WeizhujiaoAPI.swift").read_text(encoding="utf-8")
+check("RemoteAssignment(" in weizhujiao, "微助教接口没有返回 RemoteAssignment")
+check("remoteStatus(from:" in weizhujiao, "微助教接口缺少状态映射")
+check("statusOf" in extractor_js, "extractor.js 缺少状态识别")
+check("status: statusOf(text)" in extractor_js, "extractor.js 没有把状态写进条目")
 for model, needles in core_api.items():
     sources = [p.read_text(encoding="utf-8") for p in swift_files]
     haystack = "\n".join(sources)

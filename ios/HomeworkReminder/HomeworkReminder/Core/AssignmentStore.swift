@@ -187,3 +187,117 @@ struct AssignmentGroup: Identifiable {
 
     var id: Int { group.rawValue }
 }
+
+// MARK: - 与平台状态对账
+
+/// 从平台读到的一条作业（含平台状态）。
+struct RemoteAssignment {
+    var title: String
+    var course: String = ""
+    var deadline: Date?
+    var externalID: String?
+    var status: RemoteStatus
+    var notes: String = ""
+}
+
+struct ReconcileOutcome {
+    var imported = 0
+    var updated = 0
+    var completed = 0
+
+    var total: Int { imported + updated + completed }
+}
+
+extension AssignmentStore {
+    /// 拿「这次从平台读到的作业」和本地列表对账：
+    /// - 平台已提交 / 已评分 → 本地自动标记完成（并写一条备注说明是平台状态）
+    /// - 还没交的 → 新增或更新截止时间；过期未交的自然落到「已逾期」分组
+    @discardableResult
+    func reconcile(_ remotes: [RemoteAssignment], source: TaskSource) -> ReconcileOutcome {
+        var outcome = ReconcileOutcome()
+        var changed = false
+
+        for remote in remotes {
+            let title = remote.title.trimmingCharacters(in: .whitespacesAndNewlines)
+            guard !title.isEmpty else { continue }
+
+            if let index = matchingIndex(for: remote, source: source) {
+                var item = assignments[index]
+                var itemChanged = false
+
+                if item.remoteStatus != remote.status {
+                    item.remoteStatus = remote.status
+                    itemChanged = true
+                }
+
+                if remote.status.isDoneOnPlatform {
+                    if item.completedAt == nil {
+                        item.completedAt = Date()
+                        let note = "平台状态：\(remote.status.displayName)（自动标记完成）"
+                        if !item.notes.contains("自动标记完成") {
+                            item.notes = item.notes.isEmpty ? note : item.notes + "\n" + note
+                        }
+                        outcome.completed += 1
+                        itemChanged = true
+                    }
+                } else if let deadline = remote.deadline {
+                    if abs(item.deadline.timeIntervalSince(deadline)) > 60 {
+                        item.deadline = deadline
+                        if !remote.course.isEmpty { item.course = remote.course }
+                        outcome.updated += 1
+                        itemChanged = true
+                    }
+                }
+
+                if itemChanged {
+                    assignments[index] = item
+                    changed = true
+                }
+                continue
+            }
+
+            // 平台上已提交、但本地没有的，不新建（避免把历史作业翻出来）
+            guard !remote.status.isDoneOnPlatform, let deadline = remote.deadline else { continue }
+
+            var item = Assignment(
+                title: title,
+                course: remote.course,
+                source: source,
+                deadline: deadline,
+                notes: remote.notes,
+                reminders: AppSettings.shared.defaultReminders,
+                externalID: remote.externalID
+            )
+            item.remoteStatus = remote.status
+            assignments.append(item)
+            outcome.imported += 1
+            changed = true
+        }
+
+        if changed { commit() }
+        return outcome
+    }
+
+    private func matchingIndex(for remote: RemoteAssignment, source: TaskSource) -> Int? {
+        if let externalID = remote.externalID, !externalID.isEmpty,
+           let index = assignments.firstIndex(where: { $0.source == source && $0.externalID == externalID }) {
+            return index
+        }
+
+        let title = remote.title.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !title.isEmpty else { return nil }
+        let candidates = assignments.indices.filter {
+            assignments[$0].source == source && assignments[$0].title == title
+        }
+        guard !candidates.isEmpty else { return nil }
+
+        if let deadline = remote.deadline {
+            if let index = candidates.first(where: {
+                abs(assignments[$0].deadline.timeIntervalSince(deadline)) <= 3 * 3600
+            }) {
+                return index
+            }
+        }
+        return candidates.first(where: { !assignments[$0].isCompleted }) ?? candidates.first
+    }
+}

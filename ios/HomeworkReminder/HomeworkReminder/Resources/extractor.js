@@ -166,19 +166,24 @@
     return groups.length ? groups[bestIndex].items : candidates;
   }
 
+  function statusOf(text) {
+    if (/(已完成|已批阅|已公布成绩|待批阅|已提交)/.test(text)) return "submitted";
+    if (/已超时/.test(text)) return "overdue";
+    if (/未提交|待提交/.test(text)) return "pending";
+    return "unknown";
+  }
+
   function buildItems() {
     var candidates = collectCandidates();
     if (!candidates.length) return [];
     var grouped = groupedCandidates(candidates) || candidates;
     var items = [];
     var seen = {};
-    var DONE = /(已完成|待批阅|已批阅|已提交)/;
 
     grouped.slice(0, 80).forEach(function (el) {
       var card = cardOf(el);
       var text = cardText(card);
       if (!text || text.length < 4) return;
-      if (DONE.test(text)) return; // 已经交过的不再提醒
 
       var link = null;
       if (card.querySelector) link = card.querySelector("a[href]");
@@ -195,7 +200,7 @@
       var key = text.slice(0, 80);
       if (seen[key]) return;
       seen[key] = true;
-      items.push({ text: text, href: href });
+      items.push({ text: text, href: href, status: statusOf(text) });
     });
     return items;
   }
@@ -322,7 +327,8 @@
         items.push({
           text: found[j].title + "\n课程：" + (found[j].course || "未分类") + "\n截止时间：" + found[j].deadline,
           href: found[j].href,
-          source: "json"
+          source: "json",
+          status: "unknown"
         });
         if (items.length >= 80) return items;
       }
