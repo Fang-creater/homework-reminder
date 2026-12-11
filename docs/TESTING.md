@@ -100,6 +100,16 @@ python bridge\collector.py             # 抓一次，生成 bridge/assignments.j
 
 ---
 
+## 微助教接口自测（不用装 App）
+
+```powershell
+python tools\weizhujiao_api_check.py "https://v18.teachermate.cn/wechat-pro-ssr/student/homework?openid=…"
+```
+
+能打印出「课堂 / 作业 / 截止时间」说明接口和 openid 都正常；报「登录信息失效」就是 openid 过期了，重新从微信复制链接。
+
+---
+
 ## 读取失败怎么排查（v3 新增）
 
 数据源读取失败时，App 会弹「没找到作业」，正文就是诊断信息，例如：

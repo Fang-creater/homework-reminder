@@ -104,6 +104,8 @@ for relative in [
     "HomeworkReminder/Core/WebCaptureService.swift",
     "HomeworkReminder/Core/AutoSync.swift",
     "HomeworkReminder/Core/WebExtractor.swift",
+    "HomeworkReminder/Core/WeizhujiaoAPI.swift",
+    "HomeworkReminder/Core/CookieVault.swift",
     "HomeworkReminder/Resources/extractor.js",
     "HomeworkReminder/Resources/netcapture.js",
     "HomeworkReminder/Views/Theme.swift",
@@ -128,9 +130,15 @@ for json_path in list(SRC.rglob("*.json")) + [ROOT / "bridge" / "assignments.jso
 
 for relative in ["bridge/collector.py", "bridge/serve.py", "tools/parse_items.mjs", "tools/extractor_check.py",
                  "tools/test_saved_page.py", "tools/bridge_check.py", "tools/run_all_checks.ps1",
+                 "tools/weizhujiao_api_check.py", "tools/probe_wz.py",
                  "docs/INSTALL_CN.md", "docs/TESTING.md", "docs/AUTO_FETCH.md",
                  ".github/workflows/ios-unsigned-ipa.yml"]:
     check((ROOT / relative).exists(), f"缺少文件 {relative}")
+
+capture_service = (SRC / "Core" / "WebCaptureService.swift").read_text(encoding="utf-8")
+check("didAutoRetry" in capture_service, "抓取服务缺少「自动重载一次」逻辑")
+check("needsLogin" in capture_service, "抓取服务缺少登录页检测")
+check("CookieVault.shared.ensureRestored" in capture_service, "抓取前没有恢复 Cookie")
 
 runner = (ROOT / "tools" / "run_all_checks.ps1").read_text(encoding="utf-8", errors="replace")
 for marker in ["parser_check.mjs", "extractor_check.py", "parse_items.mjs", "bridge_check.py", "check_project.py"]:
@@ -199,6 +207,8 @@ core_api = {
     "WebCaptureService": ["static let shared", "static func extract(from", "func capture("],
     "CaptureDebug": ["var summary: String"],
     "WebExtractor": ["static let script", "static let netCapture"],
+    "WeizhujiaoAPI": ["static func openid(", "static func fetch(openid:", "case expired", "wechat-api/v1/homework"],
+    "CookieVault": ["func ensureRestored(", "func snapshot(", "SecItemAdd", "httpCookieStore"],
 }
 for model, needles in core_api.items():
     sources = [p.read_text(encoding="utf-8") for p in swift_files]

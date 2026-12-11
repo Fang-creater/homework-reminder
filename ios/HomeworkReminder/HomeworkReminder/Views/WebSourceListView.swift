@@ -456,6 +456,11 @@ struct WebSourceListView: View {
     // MARK: - 动作
 
     private func openLogin(_ source: WebSource) {
+        // 微助教走接口，不需要打开网页登录
+        if source.kind == .weizhujiao {
+            readWeizhujiao(source)
+            return
+        }
         let hasURL = !source.url.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
         let hasSuggested = !source.kind.suggestedURL.isEmpty
         if hasURL || hasSuggested {
@@ -463,6 +468,41 @@ struct WebSourceListView: View {
         } else {
             // 还没有地址，先去编辑。
             sheet = .editor(source)
+        }
+    }
+
+    private func readWeizhujiao(_ source: WebSource) {
+        guard let openid = WeizhujiaoAPI.openid(from: source.url) else {
+            toastCenter.show("先粘贴带 openid 的微助教学生端链接")
+            sheet = .editor(source)
+            return
+        }
+        toastCenter.show("正在读取微助教…")
+        WeizhujiaoAPI.fetch(openid: openid) { result in
+            switch result {
+            case .success(let assignments):
+                let imported = AssignmentStore.shared.importAssignments(assignments)
+                sourceStore.recordSync(
+                    source.id,
+                    imported: imported,
+                    error: nil,
+                    needsLogin: false,
+                    debug: "微助教接口：读到 \(assignments.count) 项"
+                )
+                settings.lastAutoSync = Date()
+                NotificationCoordinator.reschedule()
+                toastCenter.show(imported > 0 ? "微助教：已导入 \(imported) 项" : "微助教：没有新的待办")
+            case .failure(let error):
+                let expired: Bool
+                if case .expired = error { expired = true } else { expired = false }
+                sourceStore.recordSync(
+                    source.id,
+                    imported: 0,
+                    error: error.localizedDescription,
+                    needsLogin: expired
+                )
+                toastCenter.show(expired ? "微助教链接已过期，请重新复制学生端链接" : error.localizedDescription)
+            }
         }
     }
 

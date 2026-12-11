@@ -76,12 +76,14 @@ final class WebCaptureService: NSObject, WKNavigationDelegate {
     enum CaptureError: LocalizedError {
         case invalidURL
         case timeout
+        case needsLogin
         case scriptFailed(String)
 
         var errorDescription: String? {
             switch self {
             case .invalidURL: return "网页地址不对"
             case .timeout: return "打开网页超时"
+            case .needsLogin: return "登录已过期，点进数据源重新登录一次"
             case .scriptFailed(let reason): return "读取失败：\(reason)"
             }
         }
@@ -93,6 +95,8 @@ final class WebCaptureService: NSObject, WKNavigationDelegate {
     private var timeoutItem: DispatchWorkItem?
     private var didHandleFinish = false
     private var pollCount = 0
+    private var didAutoRetry = false
+    private var targetURL: URL?
 
     // MARK: - 后台/自动读取：加载 URL 再提取
 
@@ -120,6 +124,17 @@ final class WebCaptureService: NSObject, WKNavigationDelegate {
         self.handler = completion
         self.didHandleFinish = false
         self.pollCount = 0
+        self.didAutoRetry = false
+        self.targetURL = url
+
+        // 先恢复上次持久化的 Cookie（会话 Cookie 也能恢复），再加载页面
+        CookieVault.shared.ensureRestored { [weak self] in
+            self?.startLoad(url: url, timeout: timeout)
+        }
+    }
+
+    private func startLoad(url: URL, timeout: TimeInterval) {
+        guard handler != nil else { return }
 
         let configuration = WKWebViewConfiguration()
         configuration.websiteDataStore = .default()
@@ -246,8 +261,40 @@ final class WebCaptureService: NSObject, WKNavigationDelegate {
                 items: payload.items.filter { !$0.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty },
                 debug: payload.debug
             )
+
+            if self.isLoginPage(snapshot) {
+                self.finish(.failure(CaptureError.needsLogin))
+                return
+            }
+
+            // 课程平台有个现象：第一次进入落到空白页/错页，退出再进第二次才正常。
+            // 这里自动重载一次目标页再读，等效于用户手动「退出再进」。
+            if snapshot.items.isEmpty, !self.didAutoRetry, let target = self.targetURL {
+                self.didAutoRetry = true
+                self.didHandleFinish = false
+                self.pollCount = 0
+                webView.load(URLRequest(url: target, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: 20))
+                return
+            }
+
             self.finish(.success(snapshot))
         }
+    }
+
+    /// 是否停在统一身份认证/登录页
+    private func isLoginPage(_ snapshot: WebPageSnapshot) -> Bool {
+        let url = snapshot.url.lowercased()
+        if url.contains("cas/login") || url.contains("pass.hust.edu.cn") {
+            return true
+        }
+        if snapshot.title.contains("统一身份认证") || snapshot.title.hasSuffix("登录") {
+            return true
+        }
+        let snippet = snapshot.debug?.textSnippet ?? ""
+        if snippet.contains("统一身份认证") || snippet.contains("请输入账号") || snippet.contains("账号密码登录") {
+            return true
+        }
+        return false
     }
 
     private static func parseProbe(_ result: Any?) -> ProbeState {
@@ -320,6 +367,8 @@ final class WebCaptureService: NSObject, WKNavigationDelegate {
         self.handler = nil
         timeoutItem?.cancel()
         timeoutItem = nil
+        // 把这次拿到的 Cookie（含会话 Cookie）存进 Keychain，下次启动/下次同步继续用
+        CookieVault.shared.snapshot()
         cleanup()
         DispatchQueue.main.async {
             handler(result)

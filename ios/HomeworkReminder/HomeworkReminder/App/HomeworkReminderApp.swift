@@ -43,6 +43,9 @@ final class AppDelegate: NSObject, UIApplicationDelegate {
         // 每 12 小时的后台读取（系统决定确切时刻，打开 App 时也会补一次）
         BackgroundSync.register()
         BackgroundSync.scheduleNext()
+
+        // 恢复上次持久化的网页登录 Cookie（会话 Cookie 也能恢复）
+        CookieVault.shared.ensureRestored()
         return true
     }
 }

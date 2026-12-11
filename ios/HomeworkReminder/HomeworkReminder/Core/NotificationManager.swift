@@ -124,6 +124,17 @@ final class NotificationManager: NSObject, UNUserNotificationCenterDelegate {
         center.add(request, withCompletionHandler: nil)
     }
 
+    /// 登录失效时立刻提醒一次（数据源需要重新登录）
+    func notifyNeedsLogin(sourceName: String) {
+        let content = UNMutableNotificationContent()
+        content.title = "「\(sourceName)」需要重新登录"
+        content.body = "点开 App → 右上角数据源 → 点进这个数据源登录一次，之后会继续自动读取。"
+        content.sound = .default
+        content.interruptionLevel = .active
+        let trigger = UNTimeIntervalNotificationTrigger(timeInterval: 2, repeats: false)
+        center.add(UNNotificationRequest(identifier: "login.\(UUID().uuidString)", content: content, trigger: trigger))
+    }
+
     /// 设置里的「发一条测试通知」。
     func sendTestNotification() {
         let content = UNMutableNotificationContent()

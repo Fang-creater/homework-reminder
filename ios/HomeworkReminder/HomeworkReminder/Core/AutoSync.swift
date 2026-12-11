@@ -69,6 +69,46 @@ final class SyncCoordinator: ObservableObject {
         }
 
         let source = sources[index]
+
+        // 微助教：直接用它的学生端接口（openid 在请求头里），不走网页渲染
+        if source.kind == .weizhujiao, let openid = WeizhujiaoAPI.openid(from: source.url) {
+            WeizhujiaoAPI.fetch(openid: openid) { [weak self] result in
+                guard let self else { return }
+                var summary = summary
+                switch result {
+                case .success(let assignments):
+                    let imported = AssignmentStore.shared.importAssignments(assignments)
+                    summary.webImported += imported
+                    WebSourceStore.shared.recordSync(
+                        source.id,
+                        imported: imported,
+                        error: nil,
+                        needsLogin: false,
+                        debug: "微助教接口：读到 \(assignments.count) 项待办（未完成 / 已超时）"
+                    )
+                case .failure(let error):
+                    summary.failed.append(source.name)
+                    let needsLogin: Bool
+                    if let apiError = error as? WeizhujiaoAPI.APIError, case .expired = apiError {
+                        needsLogin = true
+                    } else {
+                        needsLogin = false
+                    }
+                    WebSourceStore.shared.recordSync(
+                        source.id,
+                        imported: 0,
+                        error: error.localizedDescription,
+                        needsLogin: needsLogin
+                    )
+                    if needsLogin {
+                        NotificationManager.shared.notifyNeedsLogin(sourceName: source.name)
+                    }
+                }
+                self.runWebSources(sources, index: index + 1, summary: summary, completion: completion)
+            }
+            return
+        }
+
         WebCaptureService.shared.capture(urlString: source.url) { [weak self] result in
             guard let self else { return }
             var summary = summary
@@ -107,7 +147,21 @@ final class SyncCoordinator: ObservableObject {
                 }
             case .failure(let error):
                 summary.failed.append(source.name)
-                WebSourceStore.shared.recordSync(source.id, imported: 0, error: error.localizedDescription, needsLogin: true)
+                let needsLogin: Bool
+                if let captureError = error as? WebCaptureService.CaptureError, case .needsLogin = captureError {
+                    needsLogin = true
+                } else {
+                    needsLogin = false
+                }
+                WebSourceStore.shared.recordSync(
+                    source.id,
+                    imported: 0,
+                    error: error.localizedDescription,
+                    needsLogin: needsLogin
+                )
+                if needsLogin {
+                    NotificationManager.shared.notifyNeedsLogin(sourceName: source.name)
+                }
             }
             self.runWebSources(sources, index: index + 1, summary: summary, completion: completion)
         }

@@ -33,6 +33,9 @@ struct RootView: View {
                 NotificationCoordinator.reschedule()
                 SyncCoordinator.shared.syncIfDue()
                 BackgroundSync.scheduleNext()
+            } else if phase == .background {
+                // 退到后台时把网页登录 Cookie 存下来，下次启动继续用
+                CookieVault.shared.snapshot()
             }
         }
         .onAppear {

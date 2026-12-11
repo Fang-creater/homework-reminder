@@ -194,6 +194,11 @@ struct WebSourceEditorView: View {
                     Text("请输入以 http:// 或 https:// 开头的完整链接")
                         .font(.system(size: 12, weight: .regular))
                         .foregroundColor(Theme.danger)
+                } else if kind == .weizhujiao && !trimmedURL.lowercased().contains("openid=") {
+                    Text("微助教：要粘贴带 openid 的完整学生端链接（在微信「微助教 → 我的作业」里复制）")
+                        .font(.system(size: 12, weight: .regular))
+                        .foregroundColor(Theme.warn)
+                        .fixedSize(horizontal: false, vertical: true)
                 } else if trimmedURL.isEmpty {
                     Text("可以填登录页，也可以直接填作业列表页")
                         .font(.system(size: 12, weight: .regular))

@@ -150,6 +150,15 @@ struct WebLoginView: View {
 
     private func captureCurrentPage() {
         guard !isCapturing else { return }
+
+        // 微助教有稳定的学生端接口：直接调接口，不依赖网页渲染
+        let openid = WeizhujiaoAPI.openid(from: source.url)
+            ?? WeizhujiaoAPI.openid(from: model.webView.url?.absoluteString ?? "")
+        if source.kind == .weizhujiao, let openid {
+            captureWeizhujiao(openid: openid)
+            return
+        }
+
         isCapturing = true
         errorMessage = nil
 
@@ -160,6 +169,38 @@ struct WebLoginView: View {
                 handleCapture(snapshot)
             case .failure(let error):
                 failCapture(nil, reason: error.localizedDescription)
+            }
+        }
+    }
+
+    /// 微助教学生端接口读取（openid 放在请求头，不经过网页）
+    private func captureWeizhujiao(openid: String) {
+        isCapturing = true
+        errorMessage = nil
+        WeizhujiaoAPI.fetch(openid: openid) { result in
+            isCapturing = false
+            switch result {
+            case .success(let assignments):
+                let imported = store.importAssignments(assignments)
+                sourceStore.recordSync(
+                    source.id,
+                    imported: imported,
+                    error: nil,
+                    needsLogin: false,
+                    debug: "微助教接口：读到 \(assignments.count) 项待办"
+                )
+                settings.lastAutoSync = Date()
+                toastCenter.show(imported > 0
+                                 ? "微助教：已导入 \(imported) 项"
+                                 : "微助教：没有新的待办作业")
+                dismiss()
+            case .failure(let error):
+                if case .expired = error {
+                    sourceStore.recordSync(source.id, imported: 0, error: "微助教链接已过期", needsLogin: true)
+                    failCapture(nil, reason: "微助教链接已过期：回到微信「微助教 → 我的作业」重新复制学生端链接（带 openid），粘贴到数据源里再读。")
+                } else {
+                    failCapture(nil, reason: error.localizedDescription)
+                }
             }
         }
     }
