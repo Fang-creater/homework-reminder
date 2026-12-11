@@ -27,6 +27,7 @@ NETCAPTURE = RESOURCES / "netcapture.js"
 FIXTURES = [
     ("微助教 · 作业列表（DOM 卡片）", ROOT / "tools" / "fixtures" / "weizhujiao.html"),
     ("课程平台 · 作业列表（表格）", ROOT / "tools" / "fixtures" / "course-platform.html"),
+    ("课程平台 · 倒计时格式（剩余X小时）", ROOT / "tools" / "fixtures" / "hust-countdown.html"),
     ("SPA · 只有接口 JSON（当前失败场景）", ROOT / "tools" / "fixtures" / "spa-homework.html"),
 ]
 EDGE_CANDIDATES = [
@@ -169,6 +170,11 @@ def main() -> None:
             if fixture.name == "spa-homework.html":
                 if debug.get("chosen") != "json" or debug.get("jsonCount", 0) < 4:
                     print("  ✗ SPA 场景没有走接口 JSON 提取")
+                    failures += 1
+            if fixture.name == "hust-countdown.html":
+                # 5 行里 已提交/已完成 各 1 行，应剩 3 条
+                if len(items) != 3:
+                    print(f"  ✗ 倒计时页面应提取 3 条（跳过已提交/已完成），实际 {len(items)} 条")
                     failures += 1
     finally:
         server.shutdown()

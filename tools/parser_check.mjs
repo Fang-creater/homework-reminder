@@ -80,6 +80,12 @@ function daysLater(days) {
   return makeDate(d.getFullYear(), d.getMonth() + 1, d.getDate(), 23, 59, false);
 }
 
+/** 「剩余 X 天 Y 小时 Z 分钟」→ 截止时间（按当前时刻推算）。 */
+function countdownDate(days, hours, minutes) {
+  const interval = (days * 86400 + hours * 3600 + minutes * 60) * 1000;
+  return new Date(NOW.getTime() + interval);
+}
+
 function nextWeekday(token, hour, minute) {
   const map = { 日: 0, 天: 0, 一: 1, 二: 2, 三: 3, 四: 4, 五: 5, 六: 6 };
   if (!(token in map)) return null;
@@ -129,8 +135,18 @@ function parseDate(text) {
     if (d) return d;
   }
 
-  if ((g = match("(?:剩余|还剩|还有|尚有|剩余时间|倒计时)\\s*(\\d{1,2})\\s*天", text))) {
-    const d = daysLater(+g[1]);
+  if ((g = match("(?:剩余|还剩|还有|尚有|剩余时间|倒计时)\\s*(\\d{1,3})\\s*天(?:\\s*(\\d{1,2})\\s*小时)?(?:\\s*(\\d{1,2})\\s*分(?:钟)?)?", text))) {
+    const d = countdownDate(+g[1] || 0, g[2] ? +g[2] : 0, g[3] ? +g[3] : 0);
+    if (d) return d;
+  }
+
+  if ((g = match("(?:剩余|还剩|还有|尚有|剩余时间|倒计时)\\s*(\\d{1,3})\\s*小时(?:\\s*(\\d{1,2})\\s*分(?:钟)?)?", text))) {
+    const d = countdownDate(0, +g[1] || 0, g[2] ? +g[2] : 0);
+    if (d) return d;
+  }
+
+  if ((g = match("(?:剩余|还剩|还有|尚有|剩余时间|倒计时)\\s*(\\d{1,3})\\s*分(?:钟)?", text))) {
+    const d = countdownDate(0, 0, +g[1] || 0);
     if (d) return d;
   }
 
@@ -197,6 +213,7 @@ function extractTitle(text) {
       !/\d\s*$/.test(pre) &&
       post.length >= 2 &&
       !/^\d/.test(post) &&
+      !/^(?:剩余|还剩|还有|尚有|倒计时)/.test(post) &&
       /截止|还剩|还有|剩余|提交|ddl|时间|提醒|通知|作业/i.test(pre) &&
       !isDateOnly(post)
     ) {
@@ -219,7 +236,7 @@ function extractTitle(text) {
 function isStatusOnly(line) {
   const trimmed = line.trim();
   if (trimmed.length > 12) return false;
-  return ["未提交", "已提交", "已完成", "未完成", "进行中", "已结束", "未开始", "待提交", "已过期", "已批阅", "补交", "查看详情"].some(
+  return ["未提交", "已提交", "已完成", "未完成", "进行中", "已结束", "未开始", "待提交", "已过期", "已批阅", "待批阅", "补交", "查看详情"].some(
     (word) => trimmed.includes(word)
   );
 }
@@ -256,7 +273,7 @@ function cleanTitle(raw) {
   }
 
   // 截止/说明性信息不放进标题
-  for (const marker of ["截止时间", "截止日期", "提交截止", "提交时间", "结束时间", "截止", "ddl", "DDL", "请于", "请在", "前提交", "前完成", "前上传", "发布", "更新", "，", "；", "。", "|"]) {
+  for (const marker of ["截止时间", "截止日期", "提交截止", "提交时间", "结束时间", "截止", "ddl", "DDL", "请于", "请在", "前提交", "前完成", "前上传", "发布", "更新", "，", "；", "。", "|", "未提交", "待批阅", "已批阅", "已提交", "已完成", "未完成", "进行中", "已结束", "剩余", "还剩", "倒计时"]) {
     const idx = title.indexOf(marker);
     if (idx >= 0) title = title.slice(0, idx);
   }
@@ -311,7 +328,7 @@ function isDateOnly(line) {
 }
 
 function isPlatformOnly(line) {
-  return ["微助教", "企业微信", "企微", "课程平台", "作业通知", "作业提醒", "通知"].includes(line.trim());
+  return ["微助教", "企业微信", "企微", "课程平台", "作业通知", "作业提醒", "通知", "作业", "任务", "考试", "作业列表", "我的作业", "返回", "全部", "待提交", "已提交"].includes(line.trim());
 }
 
 function detectSource(text) {

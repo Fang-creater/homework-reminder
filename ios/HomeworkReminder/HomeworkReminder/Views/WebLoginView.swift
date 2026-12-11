@@ -26,6 +26,7 @@ struct WebLoginView: View {
     @State private var didImport = false
     @State private var showDiagnostics = false
     @State private var diagnosticsText = ""
+    @State private var diagnosticsSummary = ""
 
     var body: some View {
         VStack(spacing: 0) {
@@ -57,9 +58,9 @@ struct WebLoginView: View {
             }
             Button("好", role: .cancel) {}
         } message: {
-            Text(diagnosticsText.isEmpty
+            Text(diagnosticsSummary.isEmpty
                  ? "确认已经登录，并且停留在「我的作业 / 作业列表」页面，再点「读取这一页」。"
-                 : diagnosticsText)
+                 : diagnosticsSummary)
         }
         .sheet(item: $preview, onDismiss: handlePreviewDismiss) { item in
             CapturePreviewSheet(items: item.items) {
@@ -158,7 +159,7 @@ struct WebLoginView: View {
             case .success(let snapshot):
                 handleCapture(snapshot)
             case .failure(let error):
-                failCapture(debug: nil, reason: error.localizedDescription)
+                failCapture(nil, reason: error.localizedDescription)
             }
         }
     }
@@ -166,7 +167,10 @@ struct WebLoginView: View {
     private func handleCapture(_ snapshot: WebPageSnapshot) {
         let parsed = parseItems(snapshot.items)
         guard !parsed.isEmpty else {
-            failCapture(debug: snapshot.debug?.summary, reason: nil)
+            let reason = snapshot.items.isEmpty
+                ? nil
+                : "页面里有 \(snapshot.items.count) 条候选，但没解析出截止时间"
+            failCapture(snapshot, reason: reason)
             return
         }
         let currentURL = model.webView.url?.absoluteString ?? snapshot.url
@@ -175,7 +179,7 @@ struct WebLoginView: View {
 
     private func parseItems(_ items: [CapturedItem]) -> [ParsedAssignment] {
         var results: [ParsedAssignment] = []
-        for item in items.prefix(60) {
+        for item in items.prefix(80) {
             let text = item.text.trimmingCharacters(in: .whitespacesAndNewlines)
             guard text.count >= 4 else { continue }
             results.append(contentsOf: AssignmentParser.parse(text, defaultSource: source.kind.taskSource))
@@ -183,12 +187,23 @@ struct WebLoginView: View {
         return results
     }
 
-    private func failCapture(debug: String?, reason: String?) {
+    private func failCapture(_ snapshot: WebPageSnapshot?, reason: String?) {
         let message = reason ?? "没找到作业，确认已经登录并打开「我的作业/作业列表」页面"
         errorMessage = message
-        diagnosticsText = debug ?? message
-        if let debug, !debug.isEmpty {
-            sourceStore.recordSync(source.id, imported: 0, error: "没找到作业", needsLogin: false, debug: debug)
+
+        let full = snapshot?.debug?.summary ?? ""
+        diagnosticsText = full.isEmpty ? message : full
+        let compact = snapshot?.debug?.compactSummary ?? ""
+        if !compact.isEmpty {
+            diagnosticsSummary = "\(message)\n\(compact)\n（点「复制诊断信息」，把详细信息发我）"
+        } else {
+            diagnosticsSummary = message
+        }
+
+        if let snapshot, !snapshot.items.isEmpty {
+            sourceStore.recordSync(source.id, imported: 0, error: message, needsLogin: false, debug: full)
+        } else if !full.isEmpty {
+            sourceStore.recordSync(source.id, imported: 0, error: "没找到作业", needsLogin: false, debug: full)
         } else {
             sourceStore.recordSync(source.id, imported: 0, error: message, needsLogin: false)
         }

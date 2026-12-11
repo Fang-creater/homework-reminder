@@ -175,12 +175,20 @@ enum AssignmentParser {
             return nextWeekday(groups[1], hour: hour, minute: minute, now: now, calendar: calendar)
         }
 
-        // 5. 3 天后 / 还剩 2 天 / 还有 2 天
+        // 5. 3 天后
         if let groups = match(#"(\d{1,2})\s*天(?:后|以后|之后)"#, in: text), let days = Int(groups[1]) {
             return daysLater(days, now: now, calendar: calendar)
         }
-        if let groups = match(#"(?:剩余|还剩|还有|尚有|剩余时间|倒计时)\s*(\d{1,2})\s*天"#, in: text), let days = Int(groups[1]) {
-            return daysLater(days, now: now, calendar: calendar)
+
+        // 5b. 倒计时（课程平台常见）：剩余 682 小时 31 分钟 / 还剩 3 天 2 小时 / 剩余 45 分钟
+        if let g = match(#"(?:剩余|还剩|还有|尚有|剩余时间|倒计时)\s*(\d{1,3})\s*天(?:\s*(\d{1,2})\s*小时)?(?:\s*(\d{1,2})\s*分(?:钟)?)?"#, in: text) {
+            return countdownDate(days: Int(g[1]) ?? 0, hours: Int(g[2]) ?? 0, minutes: Int(g[3]) ?? 0, now: now)
+        }
+        if let g = match(#"(?:剩余|还剩|还有|尚有|剩余时间|倒计时)\s*(\d{1,3})\s*小时(?:\s*(\d{1,2})\s*分(?:钟)?)?"#, in: text) {
+            return countdownDate(days: 0, hours: Int(g[1]) ?? 0, minutes: Int(g[2]) ?? 0, now: now)
+        }
+        if let g = match(#"(?:剩余|还剩|还有|尚有|剩余时间|倒计时)\s*(\d{1,3})\s*分(?:钟)?"#, in: text) {
+            return countdownDate(days: 0, hours: 0, minutes: Int(g[1]) ?? 0, now: now)
         }
 
         // 6. 12/12 23:59
@@ -234,8 +242,9 @@ enum AssignmentParser {
                 .trimmingCharacters(in: .whitespaces) ?? ""
             let endsWithDigit = pre.last.map { $0.isNumber } ?? false
             let startsWithDigit = post.first.map { $0.isNumber } ?? false
+            let postIsCountdown = matchesAny(post, ["剩余", "还剩", "还有", "尚有", "倒计时"])
             let mentionsDeadline = matchesAny(pre, ["截止", "还剩", "还有", "剩余", "提交", "ddl", "时间", "提醒", "通知", "作业"])
-            if pre.count <= 14, !endsWithDigit, post.count >= 2, !startsWithDigit,
+            if pre.count <= 14, !endsWithDigit, post.count >= 2, !startsWithDigit, !postIsCountdown,
                mentionsDeadline, !isDateOnly(post) {
                 return cleanTitle(post)
             }
@@ -292,10 +301,12 @@ enum AssignmentParser {
             }
         }
 
-        // 截止/说明性信息不放进标题
+        // 截止/状态/说明性信息不放进标题
         let cutMarkers = [
             "截止时间", "截止日期", "提交截止", "提交时间", "结束时间", "截止", "ddl", "DDL",
-            "请于", "请在", "前提交", "前完成", "前上传", "发布", "更新", "，", "；", "。", "|"
+            "请于", "请在", "前提交", "前完成", "前上传", "发布", "更新", "，", "；", "。", "|",
+            "未提交", "待批阅", "已批阅", "已提交", "已完成", "未完成", "进行中", "已结束",
+            "剩余", "还剩", "倒计时"
         ]
         for marker in cutMarkers {
             if let range = title.range(of: marker, options: [.caseInsensitive]) {
@@ -358,7 +369,10 @@ enum AssignmentParser {
     }
 
     private static func isPlatformOnly(_ line: String) -> Bool {
-        let platforms = ["微助教", "企业微信", "企微", "课程平台", "作业通知", "作业提醒", "通知"]
+        let platforms = [
+            "微助教", "企业微信", "企微", "课程平台", "作业通知", "作业提醒", "通知",
+            "作业", "任务", "考试", "作业列表", "我的作业", "返回", "全部", "待提交", "已提交"
+        ]
         return platforms.contains(line.trimmingCharacters(in: .whitespaces))
     }
 
@@ -367,7 +381,7 @@ enum AssignmentParser {
         guard trimmed.count <= 12 else { return false }
         let statuses = [
             "未提交", "已提交", "已完成", "未完成", "进行中", "已结束", "未开始",
-            "待提交", "已过期", "已批阅", "补交", "查看详情"
+            "待提交", "已过期", "已批阅", "待批阅", "补交", "查看详情"
         ]
         return statuses.contains { trimmed.contains($0) }
     }
@@ -475,6 +489,12 @@ enum AssignmentParser {
             calendar: calendar,
             rollYear: false
         )
+    }
+
+    /// 「剩余 X 天 Y 小时 Z 分钟」→ 截止时间（按抓取时刻推算，误差 ≤ 1 分钟）。
+    private static func countdownDate(days: Int, hours: Int, minutes: Int, now: Date) -> Date {
+        let interval = TimeInterval(days * 86400 + hours * 3600 + minutes * 60)
+        return now.addingTimeInterval(interval)
     }
 
     private static func nextWeekday(_ token: String, hour: Int, minute: Int, now: Date, calendar: Calendar) -> Date? {

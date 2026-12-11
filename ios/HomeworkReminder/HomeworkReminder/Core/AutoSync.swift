@@ -74,12 +74,12 @@ final class SyncCoordinator: ObservableObject {
             var summary = summary
             switch result {
             case .success(let snapshot):
-                let imported = self.importItems(snapshot.items, source: source)
-                summary.webImported += imported
+                let outcome = self.importItems(snapshot.items, source: source)
+                summary.webImported += outcome.imported
                 let debug = snapshot.debug?.summary ?? ""
+                let title = snapshot.title.isEmpty ? "无标题页面" : snapshot.title
                 if snapshot.items.isEmpty {
                     summary.failed.append(source.name)
-                    let title = snapshot.title.isEmpty ? "无标题页面" : snapshot.title
                     WebSourceStore.shared.recordSync(
                         source.id,
                         imported: 0,
@@ -87,10 +87,19 @@ final class SyncCoordinator: ObservableObject {
                         needsLogin: false,
                         debug: debug
                     )
+                } else if outcome.parsed == 0 {
+                    summary.failed.append(source.name)
+                    WebSourceStore.shared.recordSync(
+                        source.id,
+                        imported: 0,
+                        error: "识别到 \(snapshot.items.count) 条候选，但没解析出截止时间",
+                        needsLogin: false,
+                        debug: debug
+                    )
                 } else {
                     WebSourceStore.shared.recordSync(
                         source.id,
-                        imported: imported,
+                        imported: outcome.imported,
                         error: nil,
                         needsLogin: false,
                         debug: debug
@@ -104,15 +113,15 @@ final class SyncCoordinator: ObservableObject {
         }
     }
 
-    private func importItems(_ items: [CapturedItem], source: WebSource) -> Int {
+    private func importItems(_ items: [CapturedItem], source: WebSource) -> (imported: Int, parsed: Int) {
         var assignments: [Assignment] = []
-        for item in items.prefix(40) {
+        for item in items.prefix(80) {
             let text = item.text.trimmingCharacters(in: .whitespacesAndNewlines)
             guard text.count >= 4 else { continue }
             let parsed = AssignmentParser.parse(text, defaultSource: source.kind.taskSource)
             assignments.append(contentsOf: parsed.map { $0.makeAssignment(reminders: AppSettings.shared.defaultReminders) })
         }
-        return AssignmentStore.shared.importAssignments(assignments)
+        return (AssignmentStore.shared.importAssignments(assignments), assignments.count)
     }
 
     // MARK: - 桥接

@@ -1,4 +1,4 @@
-# 一键跑完所有本地测试（不需要 Mac、不需要手机）
+﻿# 一键跑完所有本地测试（不需要 Mac、不需要手机）
 # 用法：powershell -ExecutionPolicy Bypass -File tools\run_all_checks.ps1
 
 $ErrorActionPreference = "Continue"

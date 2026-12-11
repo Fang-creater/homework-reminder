@@ -28,6 +28,16 @@ struct CaptureDebug: Codable, Equatable {
         if !snippet.isEmpty { parts.append("页面开头：" + String(snippet.prefix(160))) }
         return parts.joined(separator: "\n")
     }
+
+    /// 弹窗里显示的简短版（完整版复制到剪贴板）
+    var compactSummary: String {
+        var parts: [String] = []
+        if let textLength { parts.append("页面文字 \(textLength) 字") }
+        if let domCount { parts.append("卡片 \(domCount) 条") }
+        if let jsonCount { parts.append("接口作业 \(jsonCount) 条") }
+        if let netCount { parts.append("接口 \(netCount) 个") }
+        return parts.joined(separator: " · ")
+    }
 }
 
 struct CapturedItem: Decodable, Equatable {

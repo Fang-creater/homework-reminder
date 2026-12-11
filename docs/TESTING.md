@@ -116,7 +116,8 @@ https://app.teachermate.com.cn/wechat-pro-ssr/v1/homework/courses
 页面开头：我的作业 加载中…
 ```
 
-- 点「**复制诊断信息**」发我，我就能判断是「没登录 / 页面没渲染 / 接口没抓到 / 字段名不认识」。
+- 点「**复制诊断信息**」发我，弹窗里只显示摘要（页面文字/卡片/接口数），复制出来的是完整版
+  （含页面开头、接口地址），我就能判断是「没登录 / 页面没渲染 / 接口没抓到 / 字段名不认识 / 只剩倒计时格式没解析」。
 - 也可以把页面 HTML 存下来发我：作业页 → `F12` → Console 执行
   `copy(document.documentElement.outerHTML)` → 存成 `page.html`，再跑
   `python tools\test_saved_page.py page.html --platform 企业微信`。

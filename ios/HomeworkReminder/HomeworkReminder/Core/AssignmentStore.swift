@@ -73,17 +73,44 @@ final class AssignmentStore: ObservableObject {
         commit()
     }
 
-    /// 批量导入，按「来源 + 标题 + 截止分钟」去重；返回真正导入的条数。
+    /// 批量导入，按「来源 + 标题 + 截止分钟」去重；返回真正新增的条数。
+    /// 同来源 + 同标题、截止时间相差 3 小时以内的，视为同一条作业（倒计时换算/抓取时刻会有几分钟漂移），
+    /// 只更新截止时间与课程/备注，避免每次同步都多出一条。
     @discardableResult
     func importAssignments(_ newItems: [Assignment]) -> Int {
-        var existing = Set(assignments.map(\.dedupeKey))
+        var existingKeys = Set(assignments.map(\.dedupeKey))
         var imported = 0
-        for item in newItems where !existing.contains(item.dedupeKey) {
+        var changed = false
+
+        for item in newItems {
+            if let index = assignments.firstIndex(where: { candidate in
+                !candidate.isCompleted
+                    && candidate.source == item.source
+                    && candidate.title == item.title
+                    && abs(candidate.deadline.timeIntervalSince(item.deadline)) <= 3 * 3600
+            }) {
+                if assignments[index].deadline != item.deadline
+                    || (!item.course.isEmpty && assignments[index].course != item.course)
+                    || (!item.notes.isEmpty && assignments[index].notes != item.notes)
+                    || assignments[index].reminders != item.reminders {
+                    assignments[index].deadline = item.deadline
+                    if !item.course.isEmpty { assignments[index].course = item.course }
+                    if !item.notes.isEmpty { assignments[index].notes = item.notes }
+                    assignments[index].reminders = item.reminders
+                    changed = true
+                }
+                continue
+            }
+
+            let key = item.dedupeKey
+            if existingKeys.contains(key) { continue }
             assignments.append(item)
-            existing.insert(item.dedupeKey)
+            existingKeys.insert(key)
             imported += 1
+            changed = true
         }
-        if imported > 0 { commit() }
+
+        if changed { commit() }
         return imported
     }
 

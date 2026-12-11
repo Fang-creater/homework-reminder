@@ -139,17 +139,46 @@
     });
   }
 
+  /** 取所有「≥2 条」的卡片组（列表可能被拆成多个容器），没有就取最大的一组。 */
+  function groupedCandidates(candidates) {
+    var groups = [];
+    var map = {};
+    for (var i = 0; i < candidates.length; i += 1) {
+      var parent = candidates[i].parentElement;
+      if (!parent) continue;
+      var key = signatureOf(parent);
+      if (!map[key]) {
+        map[key] = { count: 0, items: [] };
+        groups.push(map[key]);
+      }
+      map[key].count += 1;
+      map[key].items.push(candidates[i]);
+    }
+    var merged = [];
+    for (var j = 0; j < groups.length; j += 1) {
+      if (groups[j].count >= 2) merged = merged.concat(groups[j].items);
+    }
+    if (merged.length) return merged;
+    var bestIndex = 0;
+    for (var k = 1; k < groups.length; k += 1) {
+      if (groups[k].count > groups[bestIndex].count) bestIndex = k;
+    }
+    return groups.length ? groups[bestIndex].items : candidates;
+  }
+
   function buildItems() {
     var candidates = collectCandidates();
     if (!candidates.length) return [];
-    var grouped = bestGroup(candidates) || candidates;
+    var grouped = groupedCandidates(candidates) || candidates;
     var items = [];
     var seen = {};
+    var DONE = /(已完成|待批阅|已批阅|已提交)/;
 
-    grouped.slice(0, 60).forEach(function (el) {
+    grouped.slice(0, 80).forEach(function (el) {
       var card = cardOf(el);
       var text = cardText(card);
       if (!text || text.length < 4) return;
+      if (DONE.test(text)) return; // 已经交过的不再提醒
 
       var link = null;
       if (card.querySelector) link = card.querySelector("a[href]");
