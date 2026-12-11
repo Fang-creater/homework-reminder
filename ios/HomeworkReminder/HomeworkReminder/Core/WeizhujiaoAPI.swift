@@ -173,11 +173,11 @@ enum WeizhujiaoAPI {
             DispatchQueue.main.async { completion(.failure(.invalidData)) }
             return
         }
-        var request = URLRequest(url: url, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: 20)
-        request.setValue(openid, forHTTPHeaderField: "openid")
-        request.setValue("application/json", forHTTPHeaderField: "Accept")
-        request.setValue(ua, forHTTPHeaderField: "User-Agent")
-        request.setValue("https://v18.teachermate.cn/wechat-pro-ssr/student/homework?openid=\(openid)", forHTTPHeaderField: "Referer")
+        var urlRequest = URLRequest(url: url, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: 20)
+        urlRequest.setValue(openid, forHTTPHeaderField: "openid")
+        urlRequest.setValue("application/json", forHTTPHeaderField: "Accept")
+        urlRequest.setValue(ua, forHTTPHeaderField: "User-Agent")
+        urlRequest.setValue("https://v18.teachermate.cn/wechat-pro-ssr/student/homework?openid=\(openid)", forHTTPHeaderField: "Referer")
 
         func retryOrFail(_ error: APIError) {
             // 微助教网络偶发连接重置，前两次失败自动重试（0.4s / 1.2s）
@@ -191,7 +191,7 @@ enum WeizhujiaoAPI {
             }
         }
 
-        URLSession.shared.dataTask(with: request) { data, response, error in
+        URLSession.shared.dataTask(with: urlRequest) { data, response, error in
             DispatchQueue.main.async {
                 if let error {
                     let code = (error as NSError).code
