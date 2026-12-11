@@ -356,7 +356,7 @@ struct WebSourceListView: View {
                     .buttonStyle(.plain)
                 }
 
-                Text("微信里「微助教 → 我的作业」右上角 ··· → 复制链接；回来点下面的按钮，App 会直接调接口读取（不用打开网页）。")
+                Text("微信里打开微助教（「我的作业」或「天天快答」等任意页面）→ 右上角 ··· → 复制链接；回来点下面的按钮，App 会直接调接口读取（不用打开网页）。")
                     .font(.system(size: 11.5, weight: .regular))
                     .foregroundColor(Theme.ink2)
                     .lineSpacing(2)
@@ -542,9 +542,9 @@ struct WebSourceListView: View {
             Button("知道了", role: .cancel) {}
         } message: {
             Text("""
-            ① 微助教服务号 H5：右上角 ··· → 复制链接
+            ① 微信里打开微助教（我的作业 / 天天快答 / 任意页面），右上角 ··· → 复制链接
             ② 或 ··· → 在浏览器打开，再从 Safari 地址栏复制 / 分享到「作业提醒」
-            ③ 小程序里没有链接：改用服务号入口，或在电脑微信打开「微助教 → 我的作业」复制
+            ③ 小程序里没有链接：改用公众号入口，或在电脑微信里复制
             ④ 只拿到 32 位 openid 也行，直接粘贴即可
             """)
         }

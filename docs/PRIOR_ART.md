@@ -37,8 +37,12 @@
 | [zn-cn/wzj-sign-in-weixin](https://github.com/zn-cn/wzj-sign-in-weixin)、[suiqiansui/-](https://github.com/suiqiansui/-)、[cwywjg/Aggregate_check_in](https://github.com/cwywjg/Aggregate_check_in)、[ManiaciaChao/yatm](https://github.com/ManiaciaChao/yatm) | 「输入一次 openid 或含 openid 的链接，两小时内自动签到」——从微助教 H5 页面源码里找 `course-id`/`sign-id`，拼签到页 URL，带 `Openid` 头轮询 `active_signs`，再 POST 签到 | **同一套方法论**：从微助教页面链接里提取 openid → 直连 `wechat-api`。我们用它读作业（`/v1/homework/courses` + `/v1/homework?courseId=`），并用「服务号 H5 任意页面链接」都能取到 openid；另外把「链接/裸 openid 通过快捷指令直接丢给 App」也打通了 |
 | 关于「天天快答」 | 它是**微助教课堂内的快速问答功能**（教师端发起），不是一个独立 App/接口；学生点在微信里打开的仍是微助教 H5 页面，URL 上同样带 `openid` | 所以「从天天快答页面网址分析」和我们「从微助教任意页面链接分析」是同一件事；不需要单独适配天天快答 |
 
-> **2026-12 实测补充**：`https://www.teachermate.com.cn/ttkd-pc-ssr/…` 是天天快答的**教师端 SPA**（路由有 GameSet/Grade/List，未登录访问/未知路由直接 404，没有公开接口）；
-> 学生端的快答/签到入口仍在微信 H5 里，凭证依旧是 URL 里的 `openid`。所以「天天快答链接」本身不能提供学生身份，也不能绕过 openid。
+> **2026-12 实测补充（重要）**：
+> - 教师端 `www.teachermate.com.cn/ttkd-pc-ssr/…` 是天天快答的**教师端 SPA**（GameSet/Grade/List 路由，未登录访问 404，无公开接口）；
+> - **学生端天天快答是 H5**：`https://v18.teachermate.cn/ttkd-wechat-ssr/courseKd?openid=<32位>`，
+>   链接里同样带 `openid`，**手机上可以「··· → 复制链接」**；
+> - 实测用该链接里的 openid 调作业接口成功（读到 3 门课的 4 条待办）→ 所以「从天天快答链接拿 openid」是**可行**的，
+>   它和「我的作业」页面一样，只是学生的一个 H5 入口。本项目 v3.9 起接受任意带 openid 的 v18 链接。
 
 > 我们不实现自动签到/自动答题：本项目只做作业提醒，代签/代答既超出需求也有风险。
 > 需要的是「读取作业」这一半，和签到项目共用的就是 openid + `wechat-api` 这套。
