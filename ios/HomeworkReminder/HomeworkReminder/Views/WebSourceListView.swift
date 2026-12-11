@@ -36,10 +36,10 @@ struct WebSourceListView: View {
                 VStack(alignment: .leading, spacing: 14) {
                     introBar
                     pasteWeizhujiaoCard
-                    screenshotCard
                     autoSyncCard
                     sourcesSection
                     bridgeCard
+                    screenshotCard
                     pasteFallback
                 }
                 .padding(.horizontal, Theme.pagePadding)
@@ -415,12 +415,12 @@ struct WebSourceListView: View {
                         .font(.system(size: 13, weight: .semibold))
                         .foregroundColor(Theme.accent)
 
-                    Text("微助教：截图识别（不用链接）")
+                    Text("备用：截图识别（手动）")
                         .font(.system(size: 14, weight: .semibold))
                         .foregroundColor(Theme.ink)
                 }
 
-                Text("在微助教里打开作业页截图（可多张），点下面选图，App 用系统 OCR 识别标题和截止时间。手机上拿不到网址时就用这个。")
+                Text("不想登录网页版时再用：在微助教里截图作业页（可多张），选图后 App 用系统 OCR 识别标题和截止时间。")
                     .font(.system(size: 11.5, weight: .regular))
                     .foregroundColor(Theme.ink2)
                     .lineSpacing(2)
