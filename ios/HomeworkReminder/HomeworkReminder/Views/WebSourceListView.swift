@@ -23,6 +23,7 @@ struct WebSourceListView: View {
     @ObservedObject private var sync = SyncCoordinator.shared
 
     @State private var sheet: SourceSheet?
+    @State private var showPasteImport = false
 
     var body: some View {
         VStack(spacing: 0) {
@@ -33,6 +34,8 @@ struct WebSourceListView: View {
                     introBar
                     autoSyncCard
                     sourcesSection
+                    bridgeCard
+                    pasteFallback
                 }
                 .padding(.horizontal, Theme.pagePadding)
                 .padding(.top, 4)
@@ -320,6 +323,86 @@ struct WebSourceListView: View {
         .frame(maxWidth: .infinity)
         .padding(.horizontal, 24)
         .padding(.vertical, 28)
+    }
+
+    // MARK: - 电脑采集器
+
+    private var bridgeCard: some View {
+        Card(padding: 16) {
+            VStack(alignment: .leading, spacing: 12) {
+                Toggle(isOn: $settings.bridgeEnabled) {
+                    VStack(alignment: .leading, spacing: 3) {
+                        Text("电脑采集器（可选）")
+                            .font(.system(size: 15, weight: .regular))
+                            .foregroundColor(Theme.ink)
+                        Text("电脑上跑 bridge/collector.py，可严格每 12 小时抓一次；这里填它的地址。")
+                            .font(.system(size: 12, weight: .regular))
+                            .foregroundColor(Theme.ink2)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+                }
+                .tint(Theme.accent)
+
+                if settings.bridgeEnabled {
+                    TextField("http://192.168.1.10:8787/duesoon", text: $settings.bridgeURL)
+                        .font(.system(size: 14, weight: .regular))
+                        .foregroundColor(Theme.ink)
+                        .keyboardType(.URL)
+                        .textInputAutocapitalization(.never)
+                        .autocorrectionDisabled(true)
+                        .padding(.horizontal, 12)
+                        .frame(height: 40)
+                        .background(
+                            RoundedRectangle(cornerRadius: 10, style: .continuous)
+                                .fill(Theme.bg)
+                        )
+
+                    Text(bridgeStatusText)
+                        .font(.system(size: 12, weight: .regular))
+                        .foregroundColor(Theme.ink3)
+                }
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+        }
+    }
+
+    private var bridgeStatusText: String {
+        guard let last = settings.lastBridgeSync else {
+            return "尚未同步过；点下面「立即读取」会一起同步"
+        }
+        return "上次同步：\(Formatting.deadlineText(last))"
+    }
+
+    // MARK: - 备用：粘贴导入
+
+    private var pasteFallback: some View {
+        Button {
+            showPasteImport = true
+        } label: {
+            HStack(spacing: 8) {
+                Image(systemName: "doc.on.clipboard")
+                    .font(.system(size: 13, weight: .medium))
+                    .foregroundColor(Theme.ink2)
+
+                Text("备用：粘贴作业消息导入")
+                    .font(.system(size: 13, weight: .regular))
+                    .foregroundColor(Theme.ink2)
+
+                Spacer()
+
+                Image(systemName: "chevron.right")
+                    .font(.system(size: 11, weight: .semibold))
+                    .foregroundColor(Theme.ink3)
+            }
+            .padding(.horizontal, 4)
+            .frame(height: 32)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .sheet(isPresented: $showPasteImport) {
+            ImportView()
+                .environmentObject(toastCenter)
+        }
     }
 
     // MARK: - 底部

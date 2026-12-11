@@ -189,7 +189,7 @@ fireDate <= now + 30s        → 跳过（过去的档位不再补弹）
 ### 9.1 数据流
 
 ```
-设置 → 数据源（WebSource）        ┌─ 打开 App（前台）
+主页右上角「数据源」（WebSource）        ┌─ 打开 App（前台）
    │                              ├─ 回到前台且距上次 > 12h
    ▼                              └─ BGAppRefreshTask（系统择机）
 WebCaptureService.capture(url)  ← 复用 WKWebsiteDataStore 里的登录 Cookie

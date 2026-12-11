@@ -1,18 +1,14 @@
 import Foundation
 import SwiftUI
 
-/// 设置（底部 sheet）：提醒、读取、数据、关于。
+/// 设置（底部 sheet）：提醒、数据、关于。数据源入口在主页右上角。
 struct SettingsView: View {
     @EnvironmentObject private var store: AssignmentStore
     @EnvironmentObject private var settings: AppSettings
     @EnvironmentObject private var toastCenter: ToastCenter
     @Environment(\.dismiss) private var dismiss
 
-    @ObservedObject private var webSources = WebSourceStore.shared
-
     @State private var showClearConfirm = false
-    @State private var showWebSources = false
-    @State private var isSyncing = false
 
     var body: some View {
         VStack(spacing: 0) {
@@ -21,7 +17,6 @@ struct SettingsView: View {
             ScrollView(showsIndicators: false) {
                 VStack(spacing: 14) {
                     reminderCard
-                    readingCard
                     dataCard
                     aboutCard
                 }
@@ -41,11 +36,6 @@ struct SettingsView: View {
             Button("取消", role: .cancel) {}
         } message: {
             Text("只删除已完成的作业，待办事项不受影响。")
-        }
-        // 数据源管理从设置的「读取」卡进入，自己再弹一层 sheet。
-        .sheet(isPresented: $showWebSources) {
-            WebSourceListView()
-                .environmentObject(toastCenter)
         }
         .onChange(of: settings.quietHours) { _ in
             NotificationCoordinator.reschedule()
@@ -220,166 +210,6 @@ struct SettingsView: View {
     private func sendTestNotification() {
         NotificationManager.shared.sendTestNotification()
         toastCenter.show("已发送测试通知，3 秒后弹出")
-    }
-
-    // MARK: - 读取
-
-    private var readingCard: some View {
-        sectionCard("读取") {
-            VStack(alignment: .leading, spacing: 14) {
-                Button {
-                    showWebSources = true
-                } label: {
-                    HStack(spacing: 10) {
-                        VStack(alignment: .leading, spacing: 3) {
-                            Text("数据源（自动读取）")
-                                .font(.system(size: 15, weight: .regular))
-                                .foregroundColor(Theme.ink)
-                            Text("登录一次，按间隔自动读取")
-                                .font(.system(size: 12, weight: .regular))
-                                .foregroundColor(Theme.ink2)
-                        }
-
-                        Spacer(minLength: 8)
-
-                        Text(connectedSourcesText)
-                            .font(.system(size: 13, weight: .regular))
-                            .foregroundColor(Theme.ink2)
-
-                        Image(systemName: "chevron.right")
-                            .font(.system(size: 12, weight: .semibold))
-                            .foregroundColor(Theme.ink3)
-                    }
-                    .contentShape(Rectangle())
-                }
-                .buttonStyle(.plain)
-
-                HStack(spacing: 8) {
-                    Text("自动同步")
-                        .font(.system(size: 13, weight: .regular))
-                        .foregroundColor(Theme.ink2)
-
-                    Spacer(minLength: 8)
-
-                    Text(autoSyncStatusText)
-                        .font(.system(size: 12.5, weight: .regular))
-                        .foregroundColor(Theme.ink2)
-                        .lineLimit(1)
-                }
-
-                HairlineDivider()
-
-                VStack(alignment: .leading, spacing: 5) {
-                    Text("粘贴导入")
-                        .font(.system(size: 14, weight: .medium))
-                        .foregroundColor(Theme.ink)
-                    Text("备用方式：从微信、企业微信复制作业消息，到「导入」里粘贴识别。")
-                        .font(.system(size: 12, weight: .regular))
-                        .foregroundColor(Theme.ink2)
-                        .lineSpacing(2)
-                        .fixedSize(horizontal: false, vertical: true)
-                }
-
-                HairlineDivider()
-
-                Toggle(isOn: $settings.bridgeEnabled) {
-                    VStack(alignment: .leading, spacing: 3) {
-                        Text("桥接同步")
-                            .font(.system(size: 15, weight: .regular))
-                            .foregroundColor(Theme.ink)
-                        Text("电脑上跑的采集器（可选）")
-                            .font(.system(size: 12, weight: .regular))
-                            .foregroundColor(Theme.ink2)
-                            .fixedSize(horizontal: false, vertical: true)
-                    }
-                }
-                .tint(Theme.accent)
-
-                if settings.bridgeEnabled {
-                    TextField("http://192.168.1.10:8765/assignments", text: $settings.bridgeURL)
-                        .font(.system(size: 14, weight: .regular))
-                        .foregroundColor(Theme.ink)
-                        .keyboardType(.URL)
-                        .textInputAutocapitalization(.never)
-                        .autocorrectionDisabled(true)
-                        .padding(.horizontal, 12)
-                        .frame(height: 40)
-                        .background(
-                            RoundedRectangle(cornerRadius: 10, style: .continuous)
-                                .fill(Theme.bg)
-                        )
-
-                    Button(action: syncNow) {
-                        HStack(spacing: 6) {
-                            if isSyncing {
-                                ProgressView()
-                                    .controlSize(.small)
-                            }
-                            Text(isSyncing ? "同步中…" : "立即同步")
-                                .font(.system(size: 14, weight: .semibold))
-                                .foregroundColor(.white)
-                        }
-                        .frame(maxWidth: .infinity)
-                        .frame(height: 40)
-                        .background(
-                            RoundedRectangle(cornerRadius: 10, style: .continuous)
-                                .fill(canSync ? Theme.accent : Theme.ink3)
-                        )
-                    }
-                    .buttonStyle(.plain)
-                    .disabled(!canSync)
-
-                    Text(lastSyncText)
-                        .font(.system(size: 12, weight: .regular))
-                        .foregroundColor(Theme.ink3)
-                } else {
-                    Text("填采集器地址后，可定时把两个平台的作业推送到这里。")
-                        .font(.system(size: 12, weight: .regular))
-                        .foregroundColor(Theme.ink3)
-                        .fixedSize(horizontal: false, vertical: true)
-                }
-            }
-        }
-    }
-
-    private var connectedSourcesText: String {
-        "已连接 \(webSources.sources.count) 个"
-    }
-
-    private var autoSyncStatusText: String {
-        guard settings.autoSyncEnabled else { return "已关闭" }
-        var text = "每 \(settings.autoSyncIntervalHours) 小时"
-        if let last = settings.lastAutoSync {
-            text += " · 上次 \(Formatting.deadlineText(last))"
-        }
-        return text
-    }
-
-    private var canSync: Bool {
-        !isSyncing && !settings.bridgeURL.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
-    }
-
-    private var lastSyncText: String {
-        guard let date = settings.lastBridgeSync else {
-            return "尚未同步过"
-        }
-        return "上次同步：\(Formatting.dateTimeFormatter.string(from: date))"
-    }
-
-    private func syncNow() {
-        guard canSync else { return }
-        isSyncing = true
-        BridgeSync.fetch(from: settings.bridgeURL) { result in
-            isSyncing = false
-            switch result {
-            case .success(let items):
-                let imported = store.importAssignments(items)
-                settings.lastBridgeSync = Date()
-                toastCenter.show(imported > 0 ? "已同步 \(imported) 项" : "同步完成，没有新作业")
-            case .failure(let error):
-                toastCenter.show("同步失败：\(error.localizedDescription)")
-            }
-        }
     }
 
     // MARK: - 数据

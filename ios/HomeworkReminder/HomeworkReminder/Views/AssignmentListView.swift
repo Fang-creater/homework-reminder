@@ -10,7 +10,7 @@ struct AssignmentListView: View {
 
     @EnvironmentObject private var store: AssignmentStore
 
-    var onImport: () -> Void
+    var onSources: () -> Void
     var onSettings: () -> Void
     var onAdd: () -> Void
     var onSelect: (UUID) -> Void
@@ -44,7 +44,7 @@ struct AssignmentListView: View {
             Spacer(minLength: 8)
 
             HStack(spacing: 0) {
-                headerButton(symbol: "tray.and.arrow.down", action: onImport)
+                headerButton(symbol: "antenna.radiowaves.left.and.right", action: onSources)
                 headerButton(symbol: "gearshape", action: onSettings)
             }
             .padding(.top, 6)
@@ -228,13 +228,13 @@ struct AssignmentListView: View {
             Text("没有待办")
                 .font(.system(size: 17, weight: .semibold))
                 .foregroundColor(Theme.ink)
-            Text("点右下角 ＋ 添加，或从微助教、企业微信复制作业消息导入")
+            Text("点右下角 ＋ 添加，或点右上角连接微助教、企业微信课程平台，之后会自动读取")
                 .font(.system(size: 13, weight: .regular))
                 .foregroundColor(Theme.ink2)
                 .multilineTextAlignment(.center)
                 .lineSpacing(3)
-            Button(action: onImport) {
-                Text("导入作业")
+            Button(action: onSources) {
+                Text("连接数据源")
                     .font(.system(size: 15, weight: .semibold))
                     .foregroundColor(Theme.accent)
             }

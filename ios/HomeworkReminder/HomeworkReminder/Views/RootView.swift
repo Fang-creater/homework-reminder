@@ -13,7 +13,7 @@ struct RootView: View {
     var body: some View {
         ZStack {
             AssignmentListView(
-                onImport: { sheet = .importFlow },
+                onSources: { sheet = .sources },
                 onSettings: { sheet = .settings },
                 onAdd: { sheet = .editor(nil) },
                 onSelect: { id in sheet = .detail(id) }
@@ -53,8 +53,8 @@ struct RootView: View {
                 mode: editorMode(for: id),
                 defaultReminders: settings.defaultReminders
             )
-        case .importFlow:
-            ImportView()
+        case .sources:
+            WebSourceListView()
         case .settings:
             SettingsView()
         }
@@ -101,14 +101,14 @@ struct RootView: View {
 private enum RootSheet: Identifiable {
     case detail(UUID)
     case editor(UUID?)
-    case importFlow
+    case sources
     case settings
 
     var id: String {
         switch self {
         case .detail(let id): return "detail.\(id.uuidString)"
         case .editor(let id): return "editor.\(id?.uuidString ?? "new")"
-        case .importFlow: return "import"
+        case .sources: return "sources"
         case .settings: return "settings"
         }
     }
