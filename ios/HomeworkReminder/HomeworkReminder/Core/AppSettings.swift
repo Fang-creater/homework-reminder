@@ -35,6 +35,10 @@ final class AppSettings: ObservableObject {
     @Published var lastAutoSync: Date? {
         didSet { save() }
     }
+    /// 复制微助教链接后，打开 App 是否自动读取剪贴板里的链接（iOS 会弹一次「允许粘贴」）。
+    @Published var autoReadClipboardLink: Bool {
+        didSet { save() }
+    }
 
     private static let storageKey = "homeworkReminder.settings.v1"
 
@@ -49,6 +53,7 @@ final class AppSettings: ObservableObject {
         autoSyncEnabled = true
         autoSyncIntervalHours = 12
         lastAutoSync = nil
+        autoReadClipboardLink = true
         load()
     }
 
@@ -63,6 +68,7 @@ final class AppSettings: ObservableObject {
         var autoSyncEnabled: Bool?
         var autoSyncIntervalHours: Int?
         var lastAutoSync: Date?
+        var autoReadClipboardLink: Bool?
     }
 
     private func save() {
@@ -76,7 +82,8 @@ final class AppSettings: ObservableObject {
             lastBridgeSync: lastBridgeSync,
             autoSyncEnabled: autoSyncEnabled,
             autoSyncIntervalHours: autoSyncIntervalHours,
-            lastAutoSync: lastAutoSync
+            lastAutoSync: lastAutoSync,
+            autoReadClipboardLink: autoReadClipboardLink
         )
         guard let data = try? JSONEncoder().encode(snapshot) else { return }
         UserDefaults.standard.set(data, forKey: Self.storageKey)
@@ -95,6 +102,7 @@ final class AppSettings: ObservableObject {
         autoSyncEnabled = snapshot.autoSyncEnabled ?? true
         autoSyncIntervalHours = snapshot.autoSyncIntervalHours ?? 12
         lastAutoSync = snapshot.lastAutoSync
+        autoReadClipboardLink = snapshot.autoReadClipboardLink ?? true
         // load() 里的赋值会触发 didSet → save()，写回同样的值，无副作用。
     }
 }

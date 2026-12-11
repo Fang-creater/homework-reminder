@@ -368,6 +368,16 @@ struct WebSourceListView: View {
                 }
                 .buttonBorderShape(.roundedRectangle(radius: 10))
                 .controlSize(.large)
+
+                Toggle(isOn: Binding(
+                    get: { settings.autoReadClipboardLink },
+                    set: { settings.autoReadClipboardLink = $0 }
+                )) {
+                    Text("复制链接后打开 App 自动读取")
+                        .font(.system(size: 12.5, weight: .regular))
+                        .foregroundColor(Theme.ink2)
+                }
+                .tint(Theme.accent)
             }
             .frame(maxWidth: .infinity, alignment: .leading)
         }

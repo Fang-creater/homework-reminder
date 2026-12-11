@@ -11,6 +11,7 @@ struct RootView: View {
     @StateObject private var toastCenter = ToastCenter()
     @State private var sheet: RootSheet?
     @State private var clipboardHint = false
+    @State private var lastClipboardRead = Date.distantPast
 
     var body: some View {
         ZStack {
@@ -100,11 +101,28 @@ struct RootView: View {
                 switch result {
                 case .success(let patterns):
                     clipboardHint = !patterns.isEmpty
+                    if !patterns.isEmpty,
+                       settings.autoReadClipboardLink,
+                       Date().timeIntervalSince(lastClipboardRead) > 300 {
+                        autoReadClipboard()
+                    }
                 case .failure:
                     clipboardHint = false
                 }
             }
         }
+    }
+
+    /// 剪贴板里是微助教链接时，直接读——省掉「进数据源页粘贴」这一步。
+    /// 读取内容会触发 iOS 的「允许粘贴」确认，这是系统行为；用户拒绝则什么都不发生。
+    private func autoReadClipboard() {
+        guard let text = UIPasteboard.general.string,
+              let openid = WeizhujiaoAPI.openid(fromText: text) else {
+            return
+        }
+        lastClipboardRead = Date()
+        clipboardHint = false
+        readWeizhujiao(openid: openid)
     }
 
     // MARK: - Sheet 内容
