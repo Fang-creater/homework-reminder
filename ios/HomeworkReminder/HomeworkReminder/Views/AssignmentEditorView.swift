@@ -20,6 +20,12 @@ struct AssignmentEditorView: View {
     @State private var hasDeadline: Bool
     @State private var reminders: [ReminderOffset]
     @State private var notes: String
+    @State private var syncToReminders: Bool
+    @State private var remindersLeadMinutes: Int
+    @State private var showLeadAlert = false
+    @State private var leadInput = "24"
+    @State private var showCustomReminderAlert = false
+    @State private var customReminderInput = "168"
 
     init(mode: Mode, defaultReminders: [ReminderOffset]) {
         self.mode = mode
@@ -32,6 +38,8 @@ struct AssignmentEditorView: View {
             _hasDeadline = State(initialValue: true)
             _reminders = State(initialValue: defaultReminders)
             _notes = State(initialValue: "")
+            _syncToReminders = State(initialValue: true)
+            _remindersLeadMinutes = State(initialValue: 1440)
         case .edit(let assignment):
             _title = State(initialValue: assignment.title)
             _course = State(initialValue: assignment.course)
@@ -40,6 +48,8 @@ struct AssignmentEditorView: View {
             _hasDeadline = State(initialValue: assignment.deadline != nil)
             _reminders = State(initialValue: assignment.reminders)
             _notes = State(initialValue: assignment.notes)
+            _syncToReminders = State(initialValue: assignment.syncsToReminders)
+            _remindersLeadMinutes = State(initialValue: assignment.remindersLead)
         }
     }
 
@@ -53,6 +63,7 @@ struct AssignmentEditorView: View {
                     sourceCard
                     deadlineCard
                     reminderCard
+                    remindersSyncCard
                     notesCard
                 }
                 .padding(.horizontal, Theme.pagePadding)
@@ -64,6 +75,34 @@ struct AssignmentEditorView: View {
         .environment(\.locale, Locale(identifier: "zh_CN"))
         .presentationDetents([.large])
         .presentationDragIndicator(.visible)
+        .alert("自定义提前时间（小时）", isPresented: $showLeadAlert) {
+            TextField("小时", text: $leadInput)
+                .keyboardType(.numberPad)
+            Button("取消", role: .cancel) {}
+            Button("确定") {
+                if let hours = Int(leadInput.trimmingCharacters(in: .whitespaces)), hours > 0, hours <= 8760 {
+                    remindersLeadMinutes = hours * 60
+                }
+            }
+        } message: {
+            Text("默认 24 小时（截止前 24 小时提醒）。必须小于距离截止的时间，否则不会创建提醒事项。")
+        }
+        .alert("自定义 App 提醒（截止前多少小时）", isPresented: $showCustomReminderAlert) {
+            TextField("小时", text: $customReminderInput)
+                .keyboardType(.numberPad)
+            Button("取消", role: .cancel) {}
+            Button("添加") {
+                if let hours = Int(customReminderInput.trimmingCharacters(in: .whitespaces)), hours > 0, hours <= 8760 {
+                    let offset = ReminderOffset(minutes: hours * 60)
+                    if !reminders.contains(offset) {
+                        reminders.append(offset)
+                        reminders.sort { $0.minutes > $1.minutes }
+                    }
+                }
+            }
+        } message: {
+            Text("例如 168 表示截止前 7 天。添加后会出现在上面，可随时取消。")
+        }
     }
 
     // MARK: - 顶部栏
@@ -235,12 +274,12 @@ struct AssignmentEditorView: View {
     private var reminderCard: some View {
         Card(padding: 16) {
             VStack(alignment: .leading, spacing: 10) {
-                Text("提醒")
+                Text("App 提醒")
                     .font(.system(size: 15, weight: .regular))
                     .foregroundColor(Theme.ink2)
 
                 WrapLayout(horizontalSpacing: 8, verticalSpacing: 8) {
-                    ForEach(ReminderOffset.allCases) { offset in
+                    ForEach(ReminderOffset.displayCases(for: reminders)) { offset in
                         ReminderChip(
                             offset: offset,
                             isSelected: reminders.contains(offset),
@@ -248,10 +287,74 @@ struct AssignmentEditorView: View {
                         )
                     }
                 }
+
+                Button {
+                    customReminderInput = "168"
+                    showCustomReminderAlert = true
+                } label: {
+                    Text("+ 自定义提醒时间")
+                        .font(.system(size: 12.5, weight: .medium))
+                        .foregroundColor(Theme.accent)
+                }
+                .buttonStyle(.plain)
             }
             .frame(maxWidth: .infinity, alignment: .leading)
         }
     }
+
+    // MARK: - 提醒事项
+
+    private var remindersSyncCard: some View {
+        Card(padding: 16) {
+            VStack(alignment: .leading, spacing: 10) {
+                Toggle(isOn: $syncToReminders) {
+                    VStack(alignment: .leading, spacing: 3) {
+                        Text("同步到「提醒事项」")
+                            .font(.system(size: 15, weight: .regular))
+                            .foregroundColor(Theme.ink)
+                        Text("只对这个作业生效；重要的作业开，不重要的关。")
+                            .font(.system(size: 11.5, weight: .regular))
+                            .foregroundColor(Theme.ink2)
+                    }
+                }
+                .tint(Theme.accent)
+
+                if syncToReminders {
+                    HStack {
+                        Text("提前")
+                            .font(.system(size: 13, weight: .regular))
+                            .foregroundColor(Theme.ink2)
+                        Spacer()
+                        Picker("提前", selection: $remindersLeadMinutes) {
+                            ForEach(Self.leadOptions, id: \.self) { minutes in
+                                Text(ReminderOffset(minutes: minutes).plainName).tag(minutes)
+                            }
+                        }
+                        .pickerStyle(.menu)
+                        .labelsHidden()
+                    }
+
+                    Button {
+                        leadInput = String(max(1, remindersLeadMinutes / 60))
+                        showLeadAlert = true
+                    } label: {
+                        Text("自定义提前时间…")
+                            .font(.system(size: 12.5, weight: .medium))
+                            .foregroundColor(Theme.accent)
+                    }
+                    .buttonStyle(.plain)
+
+                    Text("提醒事项闹钟 = 截止时间 - 提前量（默认 24 小时）；如果这个时间已经过去，就不会创建。")
+                        .font(.system(size: 11.5, weight: .regular))
+                        .foregroundColor(Theme.ink3)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+        }
+    }
+
+    private static let leadOptions: [Int] = [30, 60, 120, 180, 720, 1440, 2880, 4320, 10080, 20160]
 
     // MARK: - 备注
 
@@ -314,7 +417,9 @@ struct AssignmentEditorView: View {
                     source: source,
                     deadline: finalDeadline,
                     notes: trimmedNotes,
-                    reminders: sortedReminders
+                    reminders: sortedReminders,
+                    syncToReminders: syncToReminders,
+                    remindersLeadMinutes: remindersLeadMinutes
                 )
             )
         case .edit(let original):
@@ -325,6 +430,8 @@ struct AssignmentEditorView: View {
             updated.deadline = finalDeadline
             updated.notes = trimmedNotes
             updated.reminders = sortedReminders
+            updated.syncToReminders = syncToReminders
+            updated.remindersLeadMinutes = remindersLeadMinutes
             store.update(updated)
         }
 

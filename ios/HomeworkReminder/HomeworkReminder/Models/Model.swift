@@ -42,50 +42,83 @@ enum TaskSource: String, Codable, CaseIterable, Identifiable {
 
 // MARK: - 提醒档位
 
-/// 截止前多少分钟提醒。一个作业可以同时选多个档位。
-enum ReminderOffset: Int, Codable, CaseIterable, Identifiable {
-    case twoDays = 2880
-    case oneDay = 1440
-    case twelveHours = 720
-    case threeHours = 180
-    case twoHours = 120
-    case oneHour = 60
-    case thirtyMinutes = 30
-    case tenMinutes = 10
+/// 截止前多少分钟提醒。一个作业可以同时选多个档位；支持任意自定义（存分钟数）。
+struct ReminderOffset: Codable, Hashable, Identifiable, Comparable {
+    var minutes: Int
 
-    var id: Int { rawValue }
-    var minutes: Int { rawValue }
+    var id: Int { minutes }
 
-    /// 「2 天前」
-    var displayName: String {
-        switch self {
-        case .twoDays: return "2 天前"
-        case .oneDay: return "1 天前"
-        case .twelveHours: return "12 小时前"
-        case .threeHours: return "3 小时前"
-        case .twoHours: return "2 小时前"
-        case .oneHour: return "1 小时前"
-        case .thirtyMinutes: return "30 分钟前"
-        case .tenMinutes: return "10 分钟前"
-        }
+    init(minutes: Int) {
+        self.minutes = max(0, minutes)
     }
 
-    /// 「2 天」「12 小时」
-    var plainName: String {
-        switch self {
-        case .twoDays: return "2 天"
-        case .oneDay: return "1 天"
-        case .twelveHours: return "12 小时"
-        case .threeHours: return "3 小时"
-        case .twoHours: return "2 小时"
-        case .oneHour: return "1 小时"
-        case .thirtyMinutes: return "30 分钟"
-        case .tenMinutes: return "10 分钟"
-        }
+    init(from decoder: Decoder) throws {
+        let container = try decoder.singleValueContainer()
+        self.minutes = max(0, try container.decode(Int.self))
     }
 
-    /// 新建作业时的默认提醒组合：2 天前 + 12 小时前 + 2 小时前。
+    func encode(to encoder: Encoder) throws {
+        var container = encoder.singleValueContainer()
+        try container.encode(minutes)
+    }
+
+    // 常用档位（含长期作业的 2 个月 / 1 个月 / 7 天）
+    static let twoMonths = ReminderOffset(minutes: 60 * 24 * 60)
+    static let oneMonth = ReminderOffset(minutes: 30 * 24 * 60)
+    static let sevenDays = ReminderOffset(minutes: 7 * 24 * 60)
+    static let twoDays = ReminderOffset(minutes: 2880)
+    static let oneDay = ReminderOffset(minutes: 1440)
+    static let twelveHours = ReminderOffset(minutes: 720)
+    static let threeHours = ReminderOffset(minutes: 180)
+    static let twoHours = ReminderOffset(minutes: 120)
+    static let oneHour = ReminderOffset(minutes: 60)
+    static let thirtyMinutes = ReminderOffset(minutes: 30)
+    static let tenMinutes = ReminderOffset(minutes: 10)
+
+    static let presets: [ReminderOffset] = [
+        .twoMonths, .oneMonth, .sevenDays, .twoDays, .oneDay,
+        .twelveHours, .threeHours, .twoHours, .oneHour,
+        .thirtyMinutes, .tenMinutes
+    ]
+
+    static var allCases: [ReminderOffset] { presets }
+
     static let defaults: [ReminderOffset] = [.twoDays, .twelveHours, .twoHours]
+
+    static func < (lhs: ReminderOffset, rhs: ReminderOffset) -> Bool {
+        lhs.minutes < rhs.minutes
+    }
+
+    /// 「2 天前」「12 小时前」「45 分钟前」；超出常用的档位也能正常显示。
+    var displayName: String {
+        if minutes % 1440 == 0 {
+            return "\(minutes / 1440) 天前"
+        }
+        if minutes % 60 == 0 {
+            return "\(minutes / 60) 小时前"
+        }
+        return "\(minutes) 分钟前"
+    }
+
+    /// 「2 天」「12 小时」「45 分钟」
+    var plainName: String {
+        if minutes % 1440 == 0 {
+            return "\(minutes / 1440) 天"
+        }
+        if minutes % 60 == 0 {
+            return "\(minutes / 60) 小时"
+        }
+        return "\(minutes) 分钟"
+    }
+
+    /// 展示时把「预设 + 该作业用到的自定义档位」合在一起，避免自定义档位不显示。
+    static func displayCases(for selected: [ReminderOffset]) -> [ReminderOffset] {
+        var result = presets
+        for offset in selected where !result.contains(offset) {
+            result.append(offset)
+        }
+        return result.sorted { $0.minutes > $1.minutes }
+    }
 }
 
 // MARK: - 分组
@@ -231,6 +264,15 @@ struct Assignment: Identifiable, Codable, Equatable, Hashable {
     var externalID: String?
     /// 最近一次从平台读到的状态（未完成/已超时/已提交/已评分）。
     var remoteStatus: RemoteStatus?
+    /// 是否同步到系统「提醒事项」（每条作业单独控制；旧数据默认开）。
+    var syncToReminders: Bool?
+    /// 提醒事项提前多少分钟（默认 24 小时 = 1440 分钟；可自定义）。
+    var remindersLeadMinutes: Int?
+
+    /// 提醒事项是否开启（默认开）
+    var syncsToReminders: Bool { syncToReminders ?? true }
+    /// 提醒事项提前量（默认 24 小时）
+    var remindersLead: Int { max(1, remindersLeadMinutes ?? 1440) }
 
     init(
         id: UUID = UUID(),
@@ -243,7 +285,9 @@ struct Assignment: Identifiable, Codable, Equatable, Hashable {
         createdAt: Date = Date(),
         completedAt: Date? = nil,
         externalID: String? = nil,
-        remoteStatus: RemoteStatus? = nil
+        remoteStatus: RemoteStatus? = nil,
+        syncToReminders: Bool? = nil,
+        remindersLeadMinutes: Int? = nil
     ) {
         self.id = id
         self.title = title
@@ -256,6 +300,8 @@ struct Assignment: Identifiable, Codable, Equatable, Hashable {
         self.completedAt = completedAt
         self.externalID = externalID
         self.remoteStatus = remoteStatus
+        self.syncToReminders = syncToReminders
+        self.remindersLeadMinutes = remindersLeadMinutes
     }
 
     var isCompleted: Bool { completedAt != nil }

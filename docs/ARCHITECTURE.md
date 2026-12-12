@@ -27,7 +27,8 @@ ios/HomeworkReminder/HomeworkReminder/
 │   ├── CookieVault.swift                # WKWebView Cookie 快照进 Keychain（含会话 Cookie），启动恢复
 │   ├── CredentialVault.swift            # 课程平台账号密码（Keychain，仅自动填表用）
 │   ├── CASLogin.swift                   # HUSTPass 登录页自动填表 / 验证码取图 / 提交
-│   ├── RemindersSync.swift              # 同步到系统「提醒事项」：截止前 24h 一次，自动增删
+│   ├── RemindersSync.swift              # 同步到系统「提醒事项」：按作业开关/提前量，自动增删
+│   ├── BackgroundImageStore.swift       # 自定义主页背景图（存本机）
 │   └── DeepLinkRouter.swift             # homeworkreminder://import|weizhujiao|add|sync
 ├── Views/
 │   ├── RootView.swift                   # 主容器：主页 + 各种 sheet + 剪贴板检测/自动读取
@@ -38,6 +39,7 @@ ios/HomeworkReminder/HomeworkReminder/
 │   ├── SettingsView.swift               # 设置（提醒/数据/关于）
 │   ├── WebSourceListView.swift          # 数据源页：微助教粘贴/自动读取、自动同步、数据源列表、电脑采集器
 │   ├── WebSourceEditorView.swift        # 数据源编辑（类型固定、URL、课程平台账号密码）
+│   ├── PasteImportView.swift            # 粘贴老师消息 → 识别 → 导入
 │   ├── WebLoginView.swift               # App 内网页 + 「读取这一页」 + 预览导入
 │   └── Theme.swift                      # 颜色、字体、Card、Toast
 ├── Resources/

@@ -115,9 +115,13 @@ final class RemindersSync: ObservableObject {
 
         let now = Date()
         let desired = assignments.filter { assignment in
-            guard !assignment.isCompleted, let deadline = assignment.deadline else { return false }
-            // 只剩 24 小时内（甚至已过）的作业，提醒事项也弹不出来，跳过
-            return deadline.addingTimeInterval(-24 * 3600) > now
+            guard !assignment.isCompleted, assignment.syncsToReminders, let deadline = assignment.deadline else { return false }
+            // 提前量必须是合理正数（1 分钟 ~ 1 年），避免出现「截止前 2000 年」这种脏数据
+            let lead = assignment.remindersLead
+            guard (1...(60 * 24 * 365)).contains(lead) else { return false }
+            // 截止时间必须是未来，且闹钟时间还没过；否则不建/不保留提醒事项
+            let alarmDate = deadline.addingTimeInterval(-Double(lead) * 60)
+            return deadline > now && alarmDate > now
         }
         let desiredKeys = Set(desired.map { $0.id.uuidString })
         let tracked = mapping
@@ -211,6 +215,7 @@ final class RemindersSync: ObservableObject {
         if !assignment.notes.isEmpty {
             noteParts.append(assignment.notes)
         }
+        noteParts.append("提醒：截止前 \(ReminderOffset(minutes: assignment.remindersLead).plainName)")
         noteParts.append("由「作业提醒」自动同步，作业完成后会自动删除。")
         reminder.notes = noteParts.joined(separator: "\n")
 
@@ -221,8 +226,8 @@ final class RemindersSync: ObservableObject {
             )
         }
 
-        // 只弹一次：截止前 24 小时
-        reminder.alarms = [EKAlarm(relativeOffset: -24 * 3600)]
+        // 只弹一次：截止前 N 分钟（默认 24 小时，可自定义）
+        reminder.alarms = [EKAlarm(relativeOffset: -Double(assignment.remindersLead) * 60)]
     }
 
     private func reminderCalendar() -> EKCalendar? {

@@ -19,6 +19,7 @@ struct RootView: View {
                 onSources: { sheet = .sources },
                 onSettings: { sheet = .settings },
                 onAdd: { sheet = .editor(nil) },
+                onPasteImport: { sheet = .paste },
                 onSelect: { id in sheet = .detail(id) }
             )
 
@@ -150,6 +151,8 @@ struct RootView: View {
             WebSourceListView()
         case .settings:
             SettingsView()
+        case .paste:
+            PasteImportView()
         }
     }
 
@@ -236,6 +239,7 @@ private enum RootSheet: Identifiable {
     case editor(UUID?)
     case sources
     case settings
+    case paste
 
     var id: String {
         switch self {
@@ -243,6 +247,7 @@ private enum RootSheet: Identifiable {
         case .editor(let id): return "editor.\(id?.uuidString ?? "new")"
         case .sources: return "sources"
         case .settings: return "settings"
+        case .paste: return "paste"
         }
     }
 }

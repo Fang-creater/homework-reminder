@@ -50,6 +50,7 @@ struct AssignmentDetailView: View {
                 header(assignment)
                 deadlineCard(assignment)
                 reminderCard(assignment)
+                remindersSyncCard(assignment)
                 notesCard(assignment)
             }
             .padding(.horizontal, Theme.pagePadding)
@@ -132,13 +133,49 @@ struct AssignmentDetailView: View {
                     .foregroundColor(Theme.ink2)
 
                 WrapLayout(horizontalSpacing: 8, verticalSpacing: 8) {
-                    ForEach(ReminderOffset.allCases) { offset in
+                    ForEach(ReminderOffset.displayCases(for: assignment.reminders)) { offset in
                         ReminderChip(
                             offset: offset,
                             isSelected: assignment.reminders.contains(offset),
                             action: { toggleReminder(offset, on: assignment) }
                         )
                     }
+                }
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+        }
+    }
+
+    private func remindersSyncCard(_ assignment: Assignment) -> some View {
+        Card(padding: 16) {
+            VStack(alignment: .leading, spacing: 8) {
+                Text("提醒事项")
+                    .font(.system(size: 17, weight: .semibold))
+                    .foregroundColor(Theme.ink)
+
+                if assignment.deadline == nil {
+                    Text("无截止日期，不会创建提醒事项")
+                        .font(.system(size: 13, weight: .regular))
+                        .foregroundColor(Theme.ink2)
+                } else {
+                    Toggle(isOn: Binding(
+                        get: { assignment.syncsToReminders },
+                        set: { newValue in
+                            var updated = assignment
+                            updated.syncToReminders = newValue
+                            store.update(updated)
+                        }
+                    )) {
+                        VStack(alignment: .leading, spacing: 3) {
+                            Text("同步到「提醒事项」")
+                                .font(.system(size: 15, weight: .regular))
+                                .foregroundColor(Theme.ink)
+                            Text("提前 \(ReminderOffset(minutes: assignment.remindersLead).plainName) 提醒一次（在编辑页可改）")
+                                .font(.system(size: 12, weight: .regular))
+                                .foregroundColor(Theme.ink2)
+                        }
+                    }
+                    .tint(Theme.accent)
                 }
             }
             .frame(maxWidth: .infinity, alignment: .leading)

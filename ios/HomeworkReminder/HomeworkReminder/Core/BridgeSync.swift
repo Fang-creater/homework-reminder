@@ -134,7 +134,7 @@ extension BridgeSync.Item {
             source = .personal
         }
 
-        let offsets = (reminders ?? []).compactMap { ReminderOffset(rawValue: $0) }
+        let offsets = (reminders ?? []).map { ReminderOffset(minutes: $0) }
         return Assignment(
             title: title,
             course: course ?? "",

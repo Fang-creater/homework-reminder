@@ -1,4 +1,5 @@
 import Foundation
+import PhotosUI
 import SwiftUI
 
 /// 设置（底部 sheet）：提醒、数据、关于。数据源入口在主页右上角。
@@ -9,8 +10,10 @@ struct SettingsView: View {
     @Environment(\.dismiss) private var dismiss
 
     @ObservedObject private var reminders = RemindersSync.shared
+    @ObservedObject private var background = BackgroundImageStore.shared
 
     @State private var showClearConfirm = false
+    @State private var backgroundItem: PhotosPickerItem?
 
     var body: some View {
         VStack(spacing: 0) {
@@ -20,6 +23,7 @@ struct SettingsView: View {
                 VStack(spacing: 14) {
                     reminderCard
                     remindersSyncCard
+                    appearanceCard
                     dataCard
                     aboutCard
                 }
@@ -58,6 +62,19 @@ struct SettingsView: View {
         }
         .onChange(of: settings.remindersOnlyMode) { _ in
             NotificationCoordinator.reschedule()
+        }
+        .onChange(of: backgroundItem) { item in
+            guard let item else { return }
+            Task {
+                if let data = try? await item.loadTransferable(type: Data.self),
+                   let image = UIImage(data: data) {
+                    await MainActor.run {
+                        background.save(image)
+                        toastCenter.show("背景已更换")
+                        backgroundItem = nil
+                    }
+                }
+            }
         }
         // 设置页常驻在 sheet 里，自己也铺一层 toast，保证同步结果能看见。
         .overlay {
@@ -254,6 +271,11 @@ struct SettingsView: View {
                     .foregroundColor(reminders.permissionDenied ? Theme.warn : Theme.ink3)
                     .fixedSize(horizontal: false, vertical: true)
 
+                Text("每条作业可在详情里单独关闭「同步到提醒事项」，并自定义提前时间（默认 24 小时，且只在截止日期之前）。")
+                    .font(.system(size: 11.5, weight: .regular))
+                    .foregroundColor(Theme.ink3)
+                    .fixedSize(horizontal: false, vertical: true)
+
                 if settings.remindersSyncEnabled {
                     Toggle(isOn: $settings.remindersOnlyMode) {
                         VStack(alignment: .leading, spacing: 3) {
@@ -308,6 +330,54 @@ struct SettingsView: View {
     private func sendTestNotification() {
         NotificationManager.shared.sendTestNotification()
         toastCenter.show("已发送测试通知，3 秒后弹出")
+    }
+
+    // MARK: - 外观
+
+    private var appearanceCard: some View {
+        sectionCard("外观") {
+            VStack(alignment: .leading, spacing: 12) {
+                if let image = background.image {
+                    Image(uiImage: image)
+                        .resizable()
+                        .scaledToFill()
+                        .frame(height: 120)
+                        .frame(maxWidth: .infinity)
+                        .clipped()
+                        .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+                }
+
+                HStack(spacing: 12) {
+                    PhotosPicker(selection: $backgroundItem, matching: .images) {
+                        HStack(spacing: 6) {
+                            Image(systemName: "photo")
+                            Text(background.image == nil ? "从相册选择背景" : "更换背景")
+                        }
+                        .font(.system(size: 14, weight: .medium))
+                        .foregroundColor(Theme.accent)
+                    }
+
+                    Spacer()
+
+                    if background.image != nil {
+                        Button {
+                            background.clear()
+                            toastCenter.show("已恢复默认背景")
+                        } label: {
+                            Text("恢复默认")
+                                .font(.system(size: 13, weight: .regular))
+                                .foregroundColor(Theme.ink2)
+                        }
+                        .buttonStyle(.plain)
+                    }
+                }
+
+                Text("背景只保存在本机，不会上传。选一张浅色图片，卡片文字更清楚。")
+                    .font(.system(size: 11.5, weight: .regular))
+                    .foregroundColor(Theme.ink3)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+        }
     }
 
     // MARK: - 数据

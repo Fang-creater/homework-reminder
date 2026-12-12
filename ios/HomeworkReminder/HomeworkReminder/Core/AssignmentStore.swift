@@ -55,10 +55,11 @@ final class AssignmentStore: ObservableObject {
         assignments.first { $0.id == id }
     }
 
-    /// 主页分组：已逾期 / 今天 / 明天 / 本周 / 以后（空组不返回）。
-    func groupedActive(now: Date = Date(), calendar: Calendar = .current) -> [AssignmentGroup] {
+    /// 主页分组：已逾期 / 今天 / 明天 / 本周 / 以后 / 无截止日期（空组不返回）。
+    /// course 传入课程名时只返回该课程；nil 表示全部。
+    func groupedActive(now: Date = Date(), calendar: Calendar = .current, course: String? = nil) -> [AssignmentGroup] {
         let active = assignments
-            .filter { !$0.isCompleted }
+            .filter { !$0.isCompleted && (course == nil || $0.course == course) }
             .sorted { ($0.deadline ?? .distantFuture) < ($1.deadline ?? .distantFuture) }
         var buckets: [DeadlineGroup: [Assignment]] = [:]
         for item in active {
@@ -69,6 +70,21 @@ final class AssignmentStore: ObservableObject {
             guard let items = buckets[group], !items.isEmpty else { return nil }
             return AssignmentGroup(group: group, items: items)
         }
+    }
+
+    /// 课程索引：出现过的课程名 + 各自待办数量，待办多的排前面。
+    func courseIndex() -> [(course: String, pending: Int)] {
+        var pendingMap: [String: Int] = [:]
+        for item in assignments where !item.isCompleted && !item.course.isEmpty {
+            pendingMap[item.course, default: 0] += 1
+        }
+        let names = Set(assignments.map(\.course).filter { !$0.isEmpty })
+        return names
+            .map { (course: $0, pending: pendingMap[$0] ?? 0) }
+            .sorted { left, right in
+                if left.pending != right.pending { return left.pending > right.pending }
+                return left.course < right.course
+            }
     }
 
     // MARK: - 写

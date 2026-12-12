@@ -118,6 +118,8 @@ for relative in [
     "HomeworkReminder/Views/AssignmentDetailView.swift",
     "HomeworkReminder/Views/AssignmentEditorView.swift",
     "HomeworkReminder/Views/SettingsView.swift",
+    "HomeworkReminder/Views/PasteImportView.swift",
+    "HomeworkReminder/Core/BackgroundImageStore.swift",
     "HomeworkReminder/Assets.xcassets/AppIcon.appiconset/AppIcon-1024.png",
     "HomeworkReminder/Assets.xcassets/AppIcon.appiconset/Contents.json",
     "HomeworkReminder/Assets.xcassets/AccentColor.colorset/Contents.json",
@@ -257,7 +259,21 @@ check("startMinute" in model_swift, "免打扰没有精确到分钟")
 check("startMinute" in model_swift, "免打扰没有精确到分钟")
 reminders_sync = (SRC / "Core" / "RemindersSync.swift").read_text(encoding="utf-8")
 check("EKEventStore" in reminders_sync, "没有接入系统「提醒事项」")
-check("relativeOffset: -24 * 3600" in reminders_sync, "提醒事项不是截止前 24 小时提醒")
+check("relativeOffset: -Double(assignment.remindersLead)" in reminders_sync, "提醒事项没有按作业自定义的提前量")
+check("60 * 24 * 365" in reminders_sync, "提醒事项没有校验提前量范围（可能出现 2000 年这种脏数据）")
+model_latest = (SRC / "Models" / "Model.swift").read_text(encoding="utf-8")
+check("static let twoMonths" in model_latest and "static let oneMonth" in model_latest and "static let sevenDays" in model_latest, "缺少 2 个月 / 1 个月 / 7 天提醒档位")
+check("static func displayCases" in model_latest, "自定义提醒档位没有参与展示")
+check("syncToReminders" in model_latest, "作业没有单独的提醒事项开关")
+store_latest = (SRC / "Core" / "AssignmentStore.swift").read_text(encoding="utf-8")
+check("func courseIndex(" in store_latest, "缺少课程索引")
+list_latest = (SRC / "Views" / "AssignmentListView.swift").read_text(encoding="utf-8")
+check("courseIndex" in list_latest and "selectedCourse" in list_latest, "主页没有课程索引/筛选")
+check("onPasteImport" in list_latest, "主页没有粘贴识别入口")
+root_latest = (SRC / "Views" / "RootView.swift").read_text(encoding="utf-8")
+check("PasteImportView()" in root_latest, "粘贴识别页面没有接上")
+settings_latest = (SRC / "Views" / "SettingsView.swift").read_text(encoding="utf-8")
+check("BackgroundImageStore" in settings_latest, "设置里没有自定义背景")
 check("func clearAll(" in reminders_sync, "提醒事项没有清理入口")
 check("remindersSyncEnabled" in (SRC / "Core" / "AppSettings.swift").read_text(encoding="utf-8"), "设置里没有提醒事项开关")
 check("remindersSyncCard" in (SRC / "Views" / "SettingsView.swift").read_text(encoding="utf-8"), "设置页没有提醒事项卡片")
