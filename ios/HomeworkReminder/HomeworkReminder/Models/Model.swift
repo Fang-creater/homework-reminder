@@ -133,21 +133,33 @@ struct QuietHours: Codable, Equatable {
     var enabled: Bool = true
     var startHour: Int = 23
     var endHour: Int = 7
+    /// 分钟部分（0–59）。旧数据没有这两个字段时按 0 处理。
+    var startMinute: Int? = nil
+    var endMinute: Int? = nil
+
+    /// 从 0 点开始的分钟数
+    var startMinutes: Int { startHour * 60 + (startMinute ?? 0) }
+    var endMinutes: Int { endHour * 60 + (endMinute ?? 0) }
+
+    var startText: String { Self.format(startMinutes) }
+    var endText: String { Self.format(endMinutes) }
 
     /// 落在免打扰时段里的提醒会顺延到免打扰结束。
     func adjusted(_ date: Date, calendar: Calendar = .current) -> Date {
         guard enabled else { return date }
-        let hour = calendar.component(.hour, from: date)
+        let components = calendar.dateComponents([.hour, .minute], from: date)
+        let minuteOfDay = (components.hour ?? 0) * 60 + (components.minute ?? 0)
+
         let inQuiet: Bool
-        if startHour > endHour {
-            inQuiet = hour >= startHour || hour < endHour
+        if startMinutes > endMinutes {
+            inQuiet = minuteOfDay >= startMinutes || minuteOfDay < endMinutes
         } else {
-            inQuiet = hour >= startHour && hour < endHour
+            inQuiet = minuteOfDay >= startMinutes && minuteOfDay < endMinutes
         }
         guard inQuiet else { return date }
 
         var target = calendar.startOfDay(for: date)
-        target = calendar.date(byAdding: .hour, value: endHour, to: target) ?? date
+        target = calendar.date(byAdding: .minute, value: endMinutes, to: target) ?? date
         if target <= date {
             target = calendar.date(byAdding: .day, value: 1, to: target) ?? date
         }
@@ -155,7 +167,22 @@ struct QuietHours: Codable, Equatable {
     }
 
     var description: String {
-        String(format: "%02d:00 – %02d:00", startHour, endHour)
+        "\(startText) – \(endText)"
+    }
+
+    static func format(_ minutes: Int) -> String {
+        String(format: "%02d:%02d", minutes / 60, minutes % 60)
+    }
+
+    /// 把任意 Date 的「时:分」转成从 0 点开始的分钟数（用于设置页的时间选择器）。
+    static func minutes(from date: Date, calendar: Calendar = .current) -> Int {
+        let components = calendar.dateComponents([.hour, .minute], from: date)
+        return (components.hour ?? 0) * 60 + (components.minute ?? 0)
+    }
+
+    static func date(fromMinutes minutes: Int, calendar: Calendar = .current) -> Date {
+        let base = calendar.startOfDay(for: Date())
+        return calendar.date(byAdding: .minute, value: minutes, to: base) ?? base
     }
 }
 

@@ -39,6 +39,10 @@ final class AppSettings: ObservableObject {
     @Published var autoReadClipboardLink: Bool {
         didSet { save() }
     }
+    /// 是否把作业同步到系统「提醒事项」（截止前 24 小时弹一次）
+    @Published var remindersSyncEnabled: Bool {
+        didSet { save() }
+    }
 
     private static let storageKey = "homeworkReminder.settings.v1"
 
@@ -54,6 +58,7 @@ final class AppSettings: ObservableObject {
         autoSyncIntervalHours = 12
         lastAutoSync = nil
         autoReadClipboardLink = true
+        remindersSyncEnabled = true
         load()
     }
 
@@ -69,6 +74,7 @@ final class AppSettings: ObservableObject {
         var autoSyncIntervalHours: Int?
         var lastAutoSync: Date?
         var autoReadClipboardLink: Bool?
+        var remindersSyncEnabled: Bool?
     }
 
     private func save() {
@@ -83,7 +89,8 @@ final class AppSettings: ObservableObject {
             autoSyncEnabled: autoSyncEnabled,
             autoSyncIntervalHours: autoSyncIntervalHours,
             lastAutoSync: lastAutoSync,
-            autoReadClipboardLink: autoReadClipboardLink
+            autoReadClipboardLink: autoReadClipboardLink,
+            remindersSyncEnabled: remindersSyncEnabled
         )
         guard let data = try? JSONEncoder().encode(snapshot) else { return }
         UserDefaults.standard.set(data, forKey: Self.storageKey)
@@ -103,6 +110,7 @@ final class AppSettings: ObservableObject {
         autoSyncIntervalHours = snapshot.autoSyncIntervalHours ?? 12
         lastAutoSync = snapshot.lastAutoSync
         autoReadClipboardLink = snapshot.autoReadClipboardLink ?? true
+        remindersSyncEnabled = snapshot.remindersSyncEnabled ?? true
         // load() 里的赋值会触发 didSet → save()，写回同样的值，无副作用。
     }
 }

@@ -8,6 +8,8 @@ struct SettingsView: View {
     @EnvironmentObject private var toastCenter: ToastCenter
     @Environment(\.dismiss) private var dismiss
 
+    @ObservedObject private var reminders = RemindersSync.shared
+
     @State private var showClearConfirm = false
 
     var body: some View {
@@ -17,6 +19,7 @@ struct SettingsView: View {
             ScrollView(showsIndicators: false) {
                 VStack(spacing: 14) {
                     reminderCard
+                    remindersSyncCard
                     dataCard
                     aboutCard
                 }
@@ -45,6 +48,13 @@ struct SettingsView: View {
         }
         .onChange(of: settings.badgeEnabled) { _ in
             NotificationCoordinator.reschedule()
+        }
+        .onChange(of: settings.remindersSyncEnabled) { isOn in
+            if isOn {
+                RemindersSync.shared.sync(store.assignments)
+            } else {
+                RemindersSync.shared.clearAll()
+            }
         }
         // 设置页常驻在 sheet 里，自己也铺一层 toast，保证同步结果能看见。
         .overlay {
@@ -130,11 +140,11 @@ struct SettingsView: View {
 
                 if settings.quietHours.enabled {
                     HStack(spacing: 8) {
-                        hourPicker(title: "开始", value: $settings.quietHours.startHour)
+                        timePicker(title: "开始", value: quietStartBinding)
                         Text("–")
                             .font(.system(size: 13, weight: .regular))
                             .foregroundColor(Theme.ink2)
-                        hourPicker(title: "结束", value: $settings.quietHours.endHour)
+                        timePicker(title: "结束", value: quietEndBinding)
                         Spacer(minLength: 0)
                     }
                 }
@@ -177,22 +187,94 @@ struct SettingsView: View {
     }
 
     private var quietHoursDescription: String {
-        "\(settings.quietHours.description) 的提醒会顺延到 \(String(format: "%02d:00", settings.quietHours.endHour))"
+        "\(settings.quietHours.description) 的提醒会顺延到 \(settings.quietHours.endText)"
     }
 
-    private func hourPicker(title: String, value: Binding<Int>) -> some View {
+    private var quietStartBinding: Binding<Date> {
+        Binding(
+            get: { QuietHours.date(fromMinutes: settings.quietHours.startMinutes) },
+            set: { newValue in
+                var updated = settings.quietHours
+                let minutes = QuietHours.minutes(from: newValue)
+                updated.startHour = minutes / 60
+                updated.startMinute = minutes % 60
+                settings.quietHours = updated
+            }
+        )
+    }
+
+    private var quietEndBinding: Binding<Date> {
+        Binding(
+            get: { QuietHours.date(fromMinutes: settings.quietHours.endMinutes) },
+            set: { newValue in
+                var updated = settings.quietHours
+                let minutes = QuietHours.minutes(from: newValue)
+                updated.endHour = minutes / 60
+                updated.endMinute = minutes % 60
+                settings.quietHours = updated
+            }
+        )
+    }
+
+    private func timePicker(title: String, value: Binding<Date>) -> some View {
         HStack(spacing: 6) {
             Text(title)
                 .font(.system(size: 13, weight: .regular))
                 .foregroundColor(Theme.ink2)
 
-            Picker(title, selection: value) {
-                ForEach(0...23, id: \.self) { hour in
-                    Text(String(format: "%02d:00", hour)).tag(hour)
+            DatePicker(title, selection: value, displayedComponents: .hourAndMinute)
+                .labelsHidden()
+                .datePickerStyle(CompactDatePickerStyle())
+        }
+    }
+
+    // MARK: - 提醒事项
+
+    private var remindersSyncCard: some View {
+        sectionCard("提醒事项") {
+            VStack(alignment: .leading, spacing: 12) {
+                Toggle(isOn: $settings.remindersSyncEnabled) {
+                    VStack(alignment: .leading, spacing: 3) {
+                        Text("同步到系统「提醒事项」")
+                            .font(.system(size: 15, weight: .regular))
+                            .foregroundColor(Theme.ink)
+                        Text("只在截止前 24 小时用提醒事项弹一次；作业完成/删除后自动移除。")
+                            .font(.system(size: 12, weight: .regular))
+                            .foregroundColor(Theme.ink2)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
                 }
+                .tint(Theme.accent)
+
+                Text(reminders.statusText)
+                    .font(.system(size: 12, weight: .regular))
+                    .foregroundColor(reminders.permissionDenied ? Theme.warn : Theme.ink3)
+                    .fixedSize(horizontal: false, vertical: true)
+
+                if settings.remindersSyncEnabled {
+                    Button {
+                        RemindersSync.shared.sync(store.assignments)
+                        toastCenter.show("正在同步到提醒事项…")
+                    } label: {
+                        HStack {
+                            Text("重新同步")
+                                .font(.system(size: 14, weight: .medium))
+                                .foregroundColor(Theme.accent)
+                            Spacer()
+                            Image(systemName: "arrow.clockwise")
+                                .font(.system(size: 13, weight: .regular))
+                                .foregroundColor(Theme.accent)
+                        }
+                        .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                }
+
+                Text("第一次会请求「提醒事项」权限。系统提醒事项的弹窗比普通通知更显眼，也更不容易被其他 App 盖掉。")
+                    .font(.system(size: 11.5, weight: .regular))
+                    .foregroundColor(Theme.ink3)
+                    .fixedSize(horizontal: false, vertical: true)
             }
-            .pickerStyle(MenuPickerStyle())
-            .labelsHidden()
         }
     }
 

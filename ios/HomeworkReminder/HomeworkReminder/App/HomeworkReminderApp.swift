@@ -57,5 +57,10 @@ enum NotificationCoordinator {
         let settings = AppSettings.shared
         let plan = ReminderEngine.plan(for: store.activeAssignments, quietHours: settings.quietHours)
         NotificationManager.shared.apply(plan: plan, pendingCount: store.pendingCount, settings: settings)
+
+        // 同步到系统「提醒事项」：截止前 24 小时弹一次
+        if settings.remindersSyncEnabled {
+            RemindersSync.shared.sync(store.assignments)
+        }
     }
 }

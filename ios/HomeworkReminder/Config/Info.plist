@@ -48,6 +48,10 @@
 		<key>NSAllowsArbitraryLoadsInWebContent</key>
 		<true/>
 	</dict>
+	<key>NSRemindersFullAccessUsageDescription</key>
+	<string>把作业同步到「提醒事项」，在截止前 24 小时提醒你一次；作业完成后自动删除。</string>
+	<key>NSRemindersUsageDescription</key>
+	<string>把作业同步到「提醒事项」，在截止前 24 小时提醒你一次；作业完成后自动删除。</string>
 	<key>UIBackgroundModes</key>
 	<array>
 		<string>fetch</string>
