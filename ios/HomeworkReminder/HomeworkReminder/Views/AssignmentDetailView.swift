@@ -74,10 +74,7 @@ struct AssignmentDetailView: View {
                     SourceChip(source: assignment.source)
 
                     if !assignment.course.isEmpty {
-                        Text(assignment.course)
-                            .font(.system(size: 13, weight: .regular))
-                            .foregroundColor(Theme.ink2)
-                            .lineLimit(1)
+                        CourseChip(course: assignment.course)
                     }
                 }
             }

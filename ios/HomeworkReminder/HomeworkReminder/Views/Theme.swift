@@ -109,6 +109,51 @@ struct SourceChip: View {
     }
 }
 
+// MARK: - 课程 chip（自动配色，便于一眼区分课程）
+
+enum CoursePalette {
+    /// 背景 / 前景成对配色，避开和来源 chip 完全一样的颜色。
+    static let palettes: [(background: Color, foreground: Color)] = [
+        (Color(red: 0.90, green: 0.94, blue: 1.00), Color(red: 0.16, green: 0.36, blue: 0.75)),
+        (Color(red: 0.90, green: 0.97, blue: 0.92), Color(red: 0.10, green: 0.45, blue: 0.25)),
+        (Color(red: 1.00, green: 0.95, blue: 0.88), Color(red: 0.60, green: 0.34, blue: 0.04)),
+        (Color(red: 0.95, green: 0.91, blue: 1.00), Color(red: 0.40, green: 0.22, blue: 0.68)),
+        (Color(red: 0.88, green: 0.97, blue: 0.97), Color(red: 0.05, green: 0.42, blue: 0.45)),
+        (Color(red: 1.00, green: 0.92, blue: 0.94), Color(red: 0.66, green: 0.16, blue: 0.30)),
+        (Color(red: 0.93, green: 0.93, blue: 1.00), Color(red: 0.25, green: 0.25, blue: 0.65)),
+        (Color(red: 0.94, green: 0.93, blue: 0.91), Color(red: 0.38, green: 0.28, blue: 0.18))
+    ]
+
+    static func colors(for course: String) -> (background: Color, foreground: Color) {
+        var hash = 5381
+        for scalar in course.unicodeScalars {
+            hash = ((hash << 5) &+ hash) &+ Int(scalar.value)
+        }
+        let index = Int(UInt(bitPattern: hash) % UInt(palettes.count))
+        return palettes[index]
+    }
+}
+
+struct CourseChip: View {
+    let course: String
+    var compact: Bool = false
+
+    var body: some View {
+        let colors = CoursePalette.colors(for: course)
+        Text(course)
+            .font(.system(size: compact ? 11.5 : 12.5, weight: .medium))
+            .foregroundColor(colors.foreground)
+            .lineLimit(1)
+            .padding(.horizontal, compact ? 6 : 7)
+            .frame(height: compact ? 18 : 20)
+            .background(
+                RoundedRectangle(cornerRadius: 6, style: .continuous)
+                    .fill(colors.background)
+            )
+            .fixedSize(horizontal: false, vertical: true)
+    }
+}
+
 // MARK: - 倒计时 pill
 
 struct CountdownPill: View {

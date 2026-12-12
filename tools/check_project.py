@@ -108,6 +108,7 @@ for relative in [
     "HomeworkReminder/Core/CookieVault.swift",
     "HomeworkReminder/Core/CredentialVault.swift",
     "HomeworkReminder/Core/CaptchaOCR.swift",
+    "HomeworkReminder/Views/BackgroundCropView.swift",
     "HomeworkReminder/Core/CASLogin.swift",
     "HomeworkReminder/Resources/extractor.js",
     "HomeworkReminder/Resources/netcapture.js",
@@ -135,7 +136,8 @@ for json_path in list(SRC.rglob("*.json")) + [ROOT / "bridge" / "assignments.jso
 for relative in ["bridge/collector.py", "bridge/serve.py", "tools/parse_items.mjs", "tools/extractor_check.py",
                  "tools/test_saved_page.py", "tools/bridge_check.py", "tools/run_all_checks.ps1",
                  "tools/weizhujiao_api_check.py", "tools/probe_wz.py", "tools/github_research.py",
-                 "tools/shoot_prototype.py",
+                 "tools/shoot_prototype.py", "tools/captcha_collect.py",
+                 "docs/CAPTCHA.md", "docs/WIDGET.md",
                  "docs/INSTALL_CN.md", "docs/TESTING.md", "docs/AUTO_FETCH.md", "docs/PRIOR_ART.md",
                  ".github/workflows/ios-unsigned-ipa.yml"]:
     check((ROOT / relative).exists(), f"缺少文件 {relative}")
@@ -251,6 +253,12 @@ check("func openid(fromText" in weizhujiao_api, "微助教接口缺少裸 openid
 captcha_ocr = (SRC / "Core" / "CaptchaOCR.swift").read_text(encoding="utf-8")
 check("CIFilter" in captcha_ocr, "验证码识别没有图像预处理")
 check("topCandidates(3)" in captcha_ocr, "验证码识别没有多候选排序")
+check("mapLettersToDigits" in captcha_ocr, "验证码没有数字纠错（O→0/S→5 等）")
+theme_swift = (SRC / "Views" / "Theme.swift").read_text(encoding="utf-8")
+check("struct CourseChip" in theme_swift, "缺少课程彩色标签")
+row_swift = (SRC / "Views" / "AssignmentRowView.swift").read_text(encoding="utf-8")
+check("CourseChip(course:" in row_swift, "列表行没有显示课程彩色标签")
+check("BackgroundCropView" in (SRC / "Views" / "SettingsView.swift").read_text(encoding="utf-8"), "换背景没有裁剪界面")
 cas_login = (SRC / "Core" / "CASLogin.swift").read_text(encoding="utf-8")
 check("maxAttempts" in cas_login, "自动登录没有重试验证码")
 check("webView.reload()" in cas_login, "自动登录失败后没有换验证码重试")

@@ -70,16 +70,6 @@ enum AssignmentParser {
         TaskSource.detect(in: text)
     }
 
-    /// 只取标题和课程（用于「平台已提交」的行：不需要截止时间也能匹配本地作业）。
-    static func identity(from text: String) -> (title: String, course: String) {
-        let course = extractCourse(from: text)
-        var title = extractTitle(from: text)
-        if !course.isEmpty {
-            title = title.replacingOccurrences(of: "《\(course)》", with: course)
-        }
-        return (title, course)
-    }
-
     /// 平台上的行没有截止日期时：补一个占位截止时间交给解析器拆标题/课程，再丢弃日期。
     /// 例如「第四章课后作业 未提交 《计算机通信与网络》」→ title=第四章课后作业, course=计算机通信与网络。
     static func identityWithoutDeadline(from text: String) -> (title: String, course: String)? {

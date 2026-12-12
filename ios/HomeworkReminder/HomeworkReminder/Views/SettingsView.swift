@@ -14,6 +14,7 @@ struct SettingsView: View {
 
     @State private var showClearConfirm = false
     @State private var backgroundItem: PhotosPickerItem?
+    @State private var cropItem: CropItem?
 
     var body: some View {
         VStack(spacing: 0) {
@@ -69,11 +70,16 @@ struct SettingsView: View {
                 if let data = try? await item.loadTransferable(type: Data.self),
                    let image = UIImage(data: data) {
                     await MainActor.run {
-                        background.save(image)
-                        toastCenter.show("背景已更换")
+                        cropItem = CropItem(image: image)
                         backgroundItem = nil
                     }
                 }
+            }
+        }
+        .sheet(item: $cropItem) { item in
+            BackgroundCropView(image: item.image, aspect: 390.0 / 844.0) { cropped in
+                background.save(cropped)
+                toastCenter.show("背景已更换")
             }
         }
         // 设置页常驻在 sheet 里，自己也铺一层 toast，保证同步结果能看见。
@@ -372,7 +378,7 @@ struct SettingsView: View {
                     }
                 }
 
-                Text("背景只保存在本机，不会上传。选一张浅色图片，卡片文字更清楚。")
+                Text("背景只保存在本机，不会上传。选图后可以拖动/缩放，截取你想要的区域。")
                     .font(.system(size: 11.5, weight: .regular))
                     .foregroundColor(Theme.ink3)
                     .fixedSize(horizontal: false, vertical: true)
@@ -455,4 +461,10 @@ struct SettingsView: View {
         let build = Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String ?? "1"
         return "\(version) (\(build))"
     }
+}
+
+/// 从相册选完、进入裁剪前的暂存。
+struct CropItem: Identifiable {
+    let id = UUID()
+    let image: UIImage
 }

@@ -68,6 +68,10 @@ struct AssignmentRowView: View {
         HStack(spacing: 6) {
             SourceChip(source: assignment.source)
 
+            if !assignment.course.isEmpty {
+                CourseChip(course: assignment.course, compact: true)
+            }
+
             Text(metaText)
                 .font(.system(size: 12.5, weight: .regular))
                 .foregroundColor(Theme.ink2)
@@ -77,12 +81,7 @@ struct AssignmentRowView: View {
     }
 
     private var metaText: String {
-        var parts: [String] = []
-        if !assignment.course.isEmpty {
-            parts.append(assignment.course)
-        }
-        parts.append(Formatting.deadlineText(assignment.deadline))
-        return parts.joined(separator: " · ")
+        Formatting.deadlineText(assignment.deadline)
     }
 
     // MARK: - 右侧

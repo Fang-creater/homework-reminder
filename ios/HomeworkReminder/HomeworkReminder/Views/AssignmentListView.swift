@@ -179,14 +179,17 @@ struct AssignmentListView: View {
     }
 
     private func courseChip(title: String, count: Int, isSelected: Bool, action: @escaping () -> Void) -> some View {
-        Button(action: action) {
+        let palette = CoursePalette.colors(for: title)
+        let background = isSelected ? Theme.accent.opacity(0.10) : (title == "全部" ? Theme.card : palette.background)
+        let foreground = isSelected ? Theme.accent : (title == "全部" ? Theme.ink : palette.foreground)
+        return Button(action: action) {
             HStack(spacing: 4) {
                 Text(title)
                     .lineLimit(1)
                 if count > 0 {
                     Text("\(count)")
                         .font(.system(size: 11, weight: .semibold))
-                        .foregroundColor(isSelected ? Theme.accent : Theme.ink2)
+                        .foregroundColor(isSelected ? Theme.accent : (title == "全部" ? Theme.ink2 : palette.foreground))
                         .padding(.horizontal, 5)
                         .frame(height: 16)
                         .background(
@@ -196,12 +199,12 @@ struct AssignmentListView: View {
                 }
             }
             .font(.system(size: 13, weight: .medium))
-            .foregroundColor(isSelected ? Theme.accent : Theme.ink)
+            .foregroundColor(foreground)
             .padding(.horizontal, 12)
             .frame(height: 30)
             .background(
                 Capsule(style: .continuous)
-                    .fill(isSelected ? Theme.accent.opacity(0.10) : Theme.card)
+                    .fill(background)
             )
             .overlay(
                 Capsule(style: .continuous)
