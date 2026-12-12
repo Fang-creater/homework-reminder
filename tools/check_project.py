@@ -283,6 +283,7 @@ assignment_editor = (SRC / "Views" / "AssignmentEditorView.swift").read_text(enc
 check("hasDeadline" in assignment_editor, "编辑页没有「无截止日期」开关")
 auto_sync = (SRC / "Core" / "AutoSync.swift").read_text(encoding="utf-8")
 check("looksLikeHomework" in auto_sync, "网页抓取没有兜底识别无截止日期作业")
+check("outcome.recognized == 0" in auto_sync, "后台同步仍会把「读到了但都是无截止日期」误判为失败")
 parser_swift = (SRC / "Core" / "AssignmentParser.swift").read_text(encoding="utf-8")
 check("identityWithoutDeadline" in parser_swift, "没有为无截止日期行拆标题/课程的兜底解析")
 

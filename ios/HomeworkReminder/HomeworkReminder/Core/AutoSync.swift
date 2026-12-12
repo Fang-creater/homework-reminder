@@ -126,7 +126,7 @@ final class SyncCoordinator: ObservableObject {
                 summary.completed += outcome.completed
                 let debug = snapshot.debug?.summary ?? ""
                 let title = snapshot.title.isEmpty ? "无标题页面" : snapshot.title
-                let reconcileNote = "对账：新增 \(outcome.imported)，更新 \(outcome.updated)，标记完成 \(outcome.completed)"
+                let reconcileNote = "识别 \(outcome.recognized) 条；对账：新增 \(outcome.imported)，更新 \(outcome.updated)，标记完成 \(outcome.completed)"
                 if snapshot.items.isEmpty {
                     summary.failed.append(source.name)
                     WebSourceStore.shared.recordSync(
@@ -136,7 +136,7 @@ final class SyncCoordinator: ObservableObject {
                         needsLogin: false,
                         debug: debug
                     )
-                } else if outcome.parsed == 0 && outcome.completed == 0 {
+                } else if outcome.recognized == 0 {
                     summary.failed.append(source.name)
                     WebSourceStore.shared.recordSync(
                         source.id,
@@ -180,7 +180,7 @@ final class SyncCoordinator: ObservableObject {
     private func importItems(
         _ items: [CapturedItem],
         source: WebSource
-    ) -> (imported: Int, parsed: Int, updated: Int, completed: Int) {
+    ) -> (imported: Int, parsed: Int, updated: Int, completed: Int, recognized: Int) {
         var remotes: [RemoteAssignment] = []
 
         for item in items.prefix(80) {
@@ -188,8 +188,7 @@ final class SyncCoordinator: ObservableObject {
             guard text.count >= 4 else { continue }
 
             if item.remoteStatus.isDoneOnPlatform {
-                let identity = AssignmentParser.identity(from: text)
-                guard identity.title != "未命名作业" else { continue }
+                guard let identity = AssignmentParser.identityWithoutDeadline(from: text) else { continue }
                 remotes.append(RemoteAssignment(
                     title: identity.title,
                     course: identity.course,
@@ -228,7 +227,7 @@ final class SyncCoordinator: ObservableObject {
 
         let outcome = AssignmentStore.shared.reconcile(remotes, source: source.kind.taskSource)
         let parsedCount = remotes.filter { $0.deadline != nil && !$0.status.isDoneOnPlatform }.count
-        return (outcome.imported, parsedCount, outcome.updated, outcome.completed)
+        return (outcome.imported, parsedCount, outcome.updated, outcome.completed, remotes.count)
     }
 
     // MARK: - 桥接
