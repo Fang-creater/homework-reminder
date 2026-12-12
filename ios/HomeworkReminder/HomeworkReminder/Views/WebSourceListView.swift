@@ -15,7 +15,6 @@ struct WebSourceListView: View {
         }
     }
 
-    @EnvironmentObject private var store: AssignmentStore
     @EnvironmentObject private var settings: AppSettings
     @EnvironmentObject private var toastCenter: ToastCenter
     @Environment(\.dismiss) private var dismiss
@@ -24,9 +23,7 @@ struct WebSourceListView: View {
     @ObservedObject private var sync = SyncCoordinator.shared
 
     @State private var sheet: SourceSheet?
-    @State private var showPasteImport = false
     @State private var showLinkHelp = false
-    @State private var showScreenshotImport = false
 
     var body: some View {
         VStack(spacing: 0) {
@@ -39,8 +36,6 @@ struct WebSourceListView: View {
                     autoSyncCard
                     sourcesSection
                     bridgeCard
-                    screenshotCard
-                    pasteFallback
                 }
                 .padding(.horizontal, Theme.pagePadding)
                 .padding(.top, 4)
@@ -58,6 +53,16 @@ struct WebSourceListView: View {
         .sheet(item: $sheet) { item in
             sheetContent(for: item)
                 .environmentObject(toastCenter)
+        }
+        .alert("怎么拿到微助教链接？", isPresented: $showLinkHelp) {
+            Button("知道了", role: .cancel) {}
+        } message: {
+            Text("""
+            ① 微信里打开微助教（我的作业 / 天天快答 / 任意页面），右上角 ··· → 复制链接
+            ② 或 ··· → 在浏览器打开，再从 Safari 地址栏复制 / 分享到「作业提醒」
+            ③ 小程序里没有链接：改用公众号入口，或在电脑微信里复制
+            ④ 只拿到 32 位 openid 也行，直接粘贴即可
+            """)
         }
         .onChange(of: settings.autoSyncIntervalHours) { _ in
             BackgroundSync.scheduleNext()
@@ -373,7 +378,7 @@ struct WebSourceListView: View {
                     get: { settings.autoReadClipboardLink },
                     set: { settings.autoReadClipboardLink = $0 }
                 )) {
-                    Text("复制链接后打开 App 自动读取")
+                    Text("复制微助教链接后打开 App 自动读取")
                         .font(.system(size: 12.5, weight: .regular))
                         .foregroundColor(Theme.ink2)
                 }
@@ -413,49 +418,6 @@ struct WebSourceListView: View {
             }
         }
         return nil
-    }
-
-    // MARK: - 微助教：截图识别（手机免链接）
-
-    private var screenshotCard: some View {
-        Card(padding: 14) {
-            VStack(alignment: .leading, spacing: 8) {
-                HStack(spacing: 6) {
-                    Image(systemName: "photo.on.rectangle.angled")
-                        .font(.system(size: 13, weight: .semibold))
-                        .foregroundColor(Theme.accent)
-
-                    Text("备用：截图识别（手动）")
-                        .font(.system(size: 14, weight: .semibold))
-                        .foregroundColor(Theme.ink)
-                }
-
-                Text("不想登录网页版时再用：在微助教里截图作业页（可多张），选图后 App 用系统 OCR 识别标题和截止时间。")
-                    .font(.system(size: 11.5, weight: .regular))
-                    .foregroundColor(Theme.ink2)
-                    .lineSpacing(2)
-                    .fixedSize(horizontal: false, vertical: true)
-
-                Button {
-                    showScreenshotImport = true
-                } label: {
-                    HStack(spacing: 6) {
-                        Image(systemName: "photo.badge.plus")
-                        Text("选择截图识别")
-                    }
-                    .font(.system(size: 14, weight: .semibold))
-                    .foregroundColor(.white)
-                    .frame(maxWidth: .infinity)
-                    .frame(height: 40)
-                    .background(
-                        RoundedRectangle(cornerRadius: 10, style: .continuous)
-                            .fill(Theme.accent)
-                    )
-                }
-                .buttonStyle(.plain)
-            }
-            .frame(maxWidth: .infinity, alignment: .leading)
-        }
     }
 
     // MARK: - 电脑采集器
@@ -510,54 +472,6 @@ struct WebSourceListView: View {
             return "尚未同步过；点下面「立即读取」会一起同步"
         }
         return "上次同步：\(Formatting.deadlineText(last))"
-    }
-
-    // MARK: - 备用：粘贴导入
-
-    private var pasteFallback: some View {
-        Button {
-            showPasteImport = true
-        } label: {
-            HStack(spacing: 8) {
-                Image(systemName: "doc.on.clipboard")
-                    .font(.system(size: 13, weight: .medium))
-                    .foregroundColor(Theme.ink2)
-
-                Text("备用：粘贴作业消息导入")
-                    .font(.system(size: 13, weight: .regular))
-                    .foregroundColor(Theme.ink2)
-
-                Spacer()
-
-                Image(systemName: "chevron.right")
-                    .font(.system(size: 11, weight: .semibold))
-                    .foregroundColor(Theme.ink3)
-            }
-            .padding(.horizontal, 4)
-            .frame(height: 32)
-            .contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
-        .sheet(isPresented: $showPasteImport) {
-            ImportView()
-                .environmentObject(toastCenter)
-        }
-        .sheet(isPresented: $showScreenshotImport) {
-            ScreenshotImportView()
-                .environmentObject(store)
-                .environmentObject(settings)
-                .environmentObject(toastCenter)
-        }
-        .alert("怎么拿到微助教链接？", isPresented: $showLinkHelp) {
-            Button("知道了", role: .cancel) {}
-        } message: {
-            Text("""
-            ① 微信里打开微助教（我的作业 / 天天快答 / 任意页面），右上角 ··· → 复制链接
-            ② 或 ··· → 在浏览器打开，再从 Safari 地址栏复制 / 分享到「作业提醒」
-            ③ 小程序里没有链接：改用公众号入口，或在电脑微信里复制
-            ④ 只拿到 32 位 openid 也行，直接粘贴即可
-            """)
-        }
     }
 
     // MARK: - 底部

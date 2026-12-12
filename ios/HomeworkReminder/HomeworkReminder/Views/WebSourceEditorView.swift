@@ -25,8 +25,8 @@ struct WebSourceEditorView: View {
         self.mode = mode
         switch mode {
         case .create:
-            _kind = State(initialValue: .weizhujiao)
-            _url = State(initialValue: WebSourceKind.weizhujiao.suggestedURL)
+            _kind = State(initialValue: .wecom)
+            _url = State(initialValue: WebSourceKind.wecom.suggestedURL)
         case .edit(let source):
             _kind = State(initialValue: source.kind)
             _url = State(initialValue: source.url)
@@ -117,14 +117,45 @@ struct WebSourceEditorView: View {
                     .font(.system(size: 15, weight: .regular))
                     .foregroundColor(Theme.ink2)
 
-                HStack(spacing: 8) {
-                    ForEach(WebSourceKind.allCases) { item in
-                        kindChip(item)
+                if case .edit = mode {
+                    // 编辑时类型固定：点哪个数据源，就只显示它的类型，不能在这里切换
+                    HStack(spacing: 8) {
+                        Text(kind.displayName)
+                            .font(.system(size: 13, weight: .medium))
+                            .foregroundColor(kind.taskSource.chipForeground)
+                            .padding(.horizontal, 14)
+                            .frame(height: 34)
+                            .background(
+                                RoundedRectangle(cornerRadius: 10, style: .continuous)
+                                    .fill(kind.taskSource.chipBackground)
+                            )
+
+                        Spacer()
+
+                        Text("创建后不可更改")
+                            .font(.system(size: 11.5, weight: .regular))
+                            .foregroundColor(Theme.ink3)
                     }
+                } else {
+                    HStack(spacing: 8) {
+                        ForEach(createKinds) { item in
+                            kindChip(item)
+                        }
+                    }
+
+                    Text("微助教不用在这里添加：回数据源页点「微助教：复制链接后点这里」即可。")
+                        .font(.system(size: 11.5, weight: .regular))
+                        .foregroundColor(Theme.ink3)
+                        .fixedSize(horizontal: false, vertical: true)
                 }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
         }
+    }
+
+    /// 新建时只提供企业微信 / 自定义；微助教走顶部「复制链接」入口，避免重复。
+    private var createKinds: [WebSourceKind] {
+        [.wecom, .custom]
     }
 
     private func kindChip(_ item: WebSourceKind) -> some View {
@@ -372,11 +403,10 @@ struct WebSourceEditorView: View {
             sourceID = source.id
         case .edit(let source):
             var updated = source
-            updated.kind = kind
             updated.url = finalURL
-            updated.autoLoginEnabled = kind == .wecom ? autoLogin : nil
+            updated.autoLoginEnabled = source.kind == .wecom ? autoLogin : nil
             if updated.name == source.kind.displayName {
-                updated.name = kind.displayName
+                updated.name = source.kind.displayName
             }
             sourceStore.update(updated)
             sourceID = source.id

@@ -33,7 +33,7 @@ struct RootView: View {
                                 .font(.system(size: 13, weight: .semibold))
                                 .foregroundColor(Theme.accent)
 
-                            Text("检测到剪贴板里有链接，点这里导入微助教作业")
+                            Text("检测到剪贴板里有链接，点这里导入")
                                 .font(.system(size: 13, weight: .medium))
                                 .foregroundColor(Theme.ink)
                                 .lineLimit(1)
@@ -113,16 +113,25 @@ struct RootView: View {
         }
     }
 
-    /// 剪贴板里是微助教链接时，直接读——省掉「进数据源页粘贴」这一步。
+    /// 剪贴板里是微助教链接时直接读；其他链接只提示，不默认当成微助教。
     /// 读取内容会触发 iOS 的「允许粘贴」确认，这是系统行为；用户拒绝则什么都不发生。
     private func autoReadClipboard() {
-        guard let text = UIPasteboard.general.string,
-              let openid = WeizhujiaoAPI.openid(fromText: text) else {
+        guard let text = UIPasteboard.general.string, !text.isEmpty else { return }
+        lastClipboardRead = Date()
+
+        if let openid = WeizhujiaoAPI.openid(fromText: text) {
+            clipboardHint = false
+            readWeizhujiao(openid: openid)
             return
         }
-        lastClipboardRead = Date()
-        clipboardHint = false
-        readWeizhujiao(openid: openid)
+
+        // 不是微助教链接：不自动读，只提示用户去哪里处理
+        clipboardHint = true
+        if text.lowercased().contains("smartcourse.hust.edu.cn") {
+            toastCenter.show("检测到课程平台链接：到数据源里点「企业微信课程平台」登录后读取")
+        } else {
+            toastCenter.show("检测到链接，但只有微助教链接能自动读取")
+        }
     }
 
     // MARK: - Sheet 内容

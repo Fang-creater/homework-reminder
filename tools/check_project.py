@@ -109,9 +109,6 @@ for relative in [
     "HomeworkReminder/Core/CredentialVault.swift",
     "HomeworkReminder/Core/CaptchaOCR.swift",
     "HomeworkReminder/Core/CASLogin.swift",
-    "HomeworkReminder/Core/ImageTextOCR.swift",
-    "HomeworkReminder/Core/ScreenshotParser.swift",
-    "HomeworkReminder/Views/ScreenshotImportView.swift",
     "HomeworkReminder/Resources/extractor.js",
     "HomeworkReminder/Resources/netcapture.js",
     "HomeworkReminder/Views/Theme.swift",
@@ -120,7 +117,6 @@ for relative in [
     "HomeworkReminder/Views/AssignmentRowView.swift",
     "HomeworkReminder/Views/AssignmentDetailView.swift",
     "HomeworkReminder/Views/AssignmentEditorView.swift",
-    "HomeworkReminder/Views/ImportView.swift",
     "HomeworkReminder/Views/SettingsView.swift",
     "HomeworkReminder/Assets.xcassets/AppIcon.appiconset/AppIcon-1024.png",
     "HomeworkReminder/Assets.xcassets/AppIcon.appiconset/Contents.json",
@@ -220,9 +216,6 @@ core_api = {
     "CredentialVault": ["func save(", "func credential(for sourceID:", "SecItemAdd"],
     "CaptchaOCR": ["VNRecognizeTextRequest", "func recognize("],
     "CASLoginService": ["#un", "#pd", "#code", "index_login_btn", "func attemptAutoLogin("],
-    "ImageTextOCR": ["VNRecognizeTextRequest", "func lines(in image:"],
-    "ScreenshotParser": ["func parse(", "deadlineMarkers", "titleBefore"],
-    "ScreenshotImportView": ["PhotosPicker", "ImageTextOCR.lines", "importAll"],
 }
 
 capture_source = (SRC / "Core" / "WebCaptureService.swift").read_text(encoding="utf-8")
@@ -231,8 +224,11 @@ check("CASLoginService.attemptAutoLogin" in capture_source, "抓取服务没有�
 source_list_view = (SRC / "Views" / "WebSourceListView.swift").read_text(encoding="utf-8")
 check("handlePastedWeizhujiao" in source_list_view, "数据源页缺少微助教粘贴入口")
 check("PasteButton(payloadType: String.self)" in source_list_view, "微助教粘贴入口不是 PasteButton")
-check("ScreenshotImportView()" in source_list_view, "数据源页缺少截图识别入口")
+check("screenshotCard" not in source_list_view, "数据源页还残留截图识别入口")
+check("pasteFallback" not in source_list_view, "数据源页还残留备用粘贴入口")
 editor_view = (SRC / "Views" / "WebSourceEditorView.swift").read_text(encoding="utf-8")
+check("createKinds" in editor_view, "编辑页没有限制新建类型")
+check("创建后不可更改" in editor_view, "编辑页类型仍可切换")
 check("CredentialVault.shared.save" in editor_view, "编辑页没有保存账号密码")
 login_view = (SRC / "Views" / "WebLoginView.swift").read_text(encoding="utf-8")
 check("handleNavigation" in login_view, "登录页没有自动填写逻辑")
