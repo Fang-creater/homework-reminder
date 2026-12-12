@@ -43,6 +43,10 @@ final class AppSettings: ObservableObject {
     @Published var remindersSyncEnabled: Bool {
         didSet { save() }
     }
+    /// 只用「提醒事项」：关闭 App 自己的多级本地通知
+    @Published var remindersOnlyMode: Bool {
+        didSet { save() }
+    }
 
     private static let storageKey = "homeworkReminder.settings.v1"
 
@@ -59,6 +63,7 @@ final class AppSettings: ObservableObject {
         lastAutoSync = nil
         autoReadClipboardLink = true
         remindersSyncEnabled = true
+        remindersOnlyMode = false
         load()
     }
 
@@ -75,6 +80,7 @@ final class AppSettings: ObservableObject {
         var lastAutoSync: Date?
         var autoReadClipboardLink: Bool?
         var remindersSyncEnabled: Bool?
+        var remindersOnlyMode: Bool?
     }
 
     private func save() {
@@ -90,7 +96,8 @@ final class AppSettings: ObservableObject {
             autoSyncIntervalHours: autoSyncIntervalHours,
             lastAutoSync: lastAutoSync,
             autoReadClipboardLink: autoReadClipboardLink,
-            remindersSyncEnabled: remindersSyncEnabled
+            remindersSyncEnabled: remindersSyncEnabled,
+            remindersOnlyMode: remindersOnlyMode
         )
         guard let data = try? JSONEncoder().encode(snapshot) else { return }
         UserDefaults.standard.set(data, forKey: Self.storageKey)
@@ -111,6 +118,7 @@ final class AppSettings: ObservableObject {
         lastAutoSync = snapshot.lastAutoSync
         autoReadClipboardLink = snapshot.autoReadClipboardLink ?? true
         remindersSyncEnabled = snapshot.remindersSyncEnabled ?? true
+        remindersOnlyMode = snapshot.remindersOnlyMode ?? false
         // load() 里的赋值会触发 didSet → save()，写回同样的值，无副作用。
     }
 }

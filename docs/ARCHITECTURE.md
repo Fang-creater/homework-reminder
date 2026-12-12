@@ -27,6 +27,7 @@ ios/HomeworkReminder/HomeworkReminder/
 │   ├── CookieVault.swift                # WKWebView Cookie 快照进 Keychain（含会话 Cookie），启动恢复
 │   ├── CredentialVault.swift            # 课程平台账号密码（Keychain，仅自动填表用）
 │   ├── CASLogin.swift                   # HUSTPass 登录页自动填表 / 验证码取图 / 提交
+│   ├── RemindersSync.swift              # 同步到系统「提醒事项」：截止前 24h 一次，自动增删
 │   └── DeepLinkRouter.swift             # homeworkreminder://import|weizhujiao|add|sync
 ├── Views/
 │   ├── RootView.swift                   # 主容器：主页 + 各种 sheet + 剪贴板检测/自动读取
@@ -132,9 +133,11 @@ WebSource { id, kind(.weizhujiao/.wecom/.custom), name, url, enabled,
 ## 4. 通知与提醒
 
 - 每条作业的提醒档位默认 `[2天, 12小时, 2小时]`，可在编辑页改。
-- `ReminderEngine` 纯函数：跳过已过档位，落在免打扰 23:00–07:00 的顺延到 07:00。
+- `ReminderEngine` 纯函数：跳过已过档位，落在免打扰（精确到分钟）的顺延到结束时间。
 - 单 App 最多 64 条待触发通知，只保留最近 58 条，打开 App 时重排。
 - 通知动作：标记完成 / 稍后 1 小时 / 查看。
+- 可选同步到系统「提醒事项」：每条作业一条，截止前 24 小时弹一次；作业完成/删除后自动删除。
+  设置里有「只用提醒事项」开关，打开后 App 自己的多级本地通知会清空，只剩提醒事项的 24 小时提醒。
 
 ## 5. 后台
 

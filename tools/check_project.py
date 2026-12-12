@@ -133,6 +133,7 @@ for json_path in list(SRC.rglob("*.json")) + [ROOT / "bridge" / "assignments.jso
 for relative in ["bridge/collector.py", "bridge/serve.py", "tools/parse_items.mjs", "tools/extractor_check.py",
                  "tools/test_saved_page.py", "tools/bridge_check.py", "tools/run_all_checks.ps1",
                  "tools/weizhujiao_api_check.py", "tools/probe_wz.py", "tools/github_research.py",
+                 "tools/shoot_prototype.py",
                  "docs/INSTALL_CN.md", "docs/TESTING.md", "docs/AUTO_FETCH.md", "docs/PRIOR_ART.md",
                  ".github/workflows/ios-unsigned-ipa.yml"]:
     check((ROOT / relative).exists(), f"缺少文件 {relative}")

@@ -24,6 +24,11 @@ final class AppDelegate: NSObject, UIApplicationDelegate {
         NotificationManager.shared.configure()
         NotificationManager.shared.requestAuthorization()
 
+        // 第一次启动就请求「提醒事项」权限（设置里默认开启同步）
+        if AppSettings.shared.remindersSyncEnabled {
+            RemindersSync.shared.requestAuthorization()
+        }
+
         NotificationManager.shared.onComplete = { id in
             AssignmentStore.shared.setCompleted(id, completed: true)
         }
@@ -55,7 +60,9 @@ enum NotificationCoordinator {
     static func reschedule() {
         let store = AssignmentStore.shared
         let settings = AppSettings.shared
-        let plan = ReminderEngine.plan(for: store.activeAssignments, quietHours: settings.quietHours)
+        let plan = settings.remindersOnlyMode
+            ? []
+            : ReminderEngine.plan(for: store.activeAssignments, quietHours: settings.quietHours)
         NotificationManager.shared.apply(plan: plan, pendingCount: store.pendingCount, settings: settings)
 
         // 同步到系统「提醒事项」：截止前 24 小时弹一次

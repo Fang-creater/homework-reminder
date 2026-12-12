@@ -353,6 +353,18 @@ select{
   .screen{border-radius:0;overflow:hidden}
   .island,.sidebar{display:none}
 }
+/* ============ 新增：数据源编辑 / 时间输入 ============ */
+.src-edit{border:0;background:transparent;color:var(--accent);font-size:12.5px;font-weight:600;padding:0 6px}
+.field{display:flex;flex-direction:column;gap:6px;margin-top:10px}
+.field-label{font-size:12.5px;color:var(--ink2)}
+.text-input{height:38px;border-radius:10px;border:1px solid rgba(0,0,0,.08);background:var(--bg);padding:0 10px;font-size:14px;color:var(--ink);width:100%}
+.inline-field{display:flex;gap:8px;align-items:center}
+.inline-field .text-input{flex:1}
+.time-input{height:32px;border-radius:8px;border:1px solid rgba(0,0,0,.08);background:var(--bg);padding:0 6px;font-size:13px;color:var(--ink)}
+.quiet-line{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.row-main{min-width:0}
+.row-meta{overflow:hidden}
+
 </style>
 </head>
 <body>
@@ -437,7 +449,6 @@ select{
       <button class="side-btn" data-go="home">主页</button>
       <button class="side-btn" data-go="detail">详情</button>
       <button class="side-btn" data-go="add">新建</button>
-      <button class="side-btn" data-go="import">备用导入</button>
       <button class="side-btn" data-go="settings">设置</button>
       <button class="side-btn" data-go="notify">演示通知</button>
       <button class="side-btn" data-go="sources">数据源</button>
@@ -445,7 +456,6 @@ select{
     </div>
     <div class="side-hint">
       <p>#home · #detail · #add</p>
-      <p>#import · #import-result</p>
       <p>#settings · #sources</p>
       <p>#connect · #notify</p>
       <p>#done · #empty</p>
@@ -486,6 +496,7 @@ function isoDue(dayOffset, h, m){
   return d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate()) + ' ' + pad(h) + ':' + pad(m);
 }
 function fmtDue(d, now){
+  if (!d) return '无截止日期';
   const ref = startOfDay(now || new Date());
   const diff = Math.round((startOfDay(d) - ref) / 864e5);
   const hm = pad(d.getHours()) + ':' + pad(d.getMinutes());
@@ -506,6 +517,7 @@ function urgencyOf(ms){
 }
 /* 倒计时短文案（列表 pill / 详情） */
 function countdown(due, now){
+  if (!due) return { text: '无截止', urgency: 'far' };
   const ms = due - now;
   const abs = Math.abs(ms);
   const mins = Math.floor(abs / 6e4), hours = Math.floor(abs / 36e5), days = Math.floor(abs / 864e5);
@@ -524,6 +536,7 @@ function countdown(due, now){
 }
 /* 长文案（详情卡 / 横幅） */
 function leftPhrase(due, now){
+  if (!due) return '';
   const ms = due - now, abs = Math.abs(ms);
   const mins = Math.floor(abs / 6e4), hours = Math.floor(abs / 36e5), days = Math.floor(abs / 864e5);
   if (ms < 0){
@@ -577,7 +590,13 @@ function seedItems(){
       remind:[1440,120], done:false, doneAt:null },
     { id:'reading', title:'大学英语精读 Unit 4', plat:'weizhujiao', course:'大学英语', due: at(-3,23,59),
       note:'【微助教】大学英语 · 精读 Unit 4 课文与课后翻译练习，已在课上讲解。',
-      remind:[1440], done:true, doneAt: at(-2,21,20) }
+      remind:[1440], done:true, doneAt: at(-2,21,20) },
+    { id:'comm4', title:'第四章课后作业', plat:'wework', course:'计算机通信与网络', due: null,
+      note:'企业微信课程平台 · 未提交（平台没有显示截止日期）', remind:[], done:false, doneAt:null },
+    { id:'comm3', title:'第三章课后作业', plat:'wework', course:'计算机通信与网络', due: null,
+      note:'企业微信课程平台 · 未提交（平台没有显示截止日期）', remind:[], done:false, doneAt:null },
+    { id:'os5', title:'第五次OS作业', plat:'wework', course:'操作系统原理', due: null,
+      note:'企业微信课程平台 · 待批阅（平台没有显示截止日期）', remind:[], done:false, doneAt:null }
   ];
 }
 
@@ -590,13 +609,18 @@ const state = {
   editId:null,
   draft:null,
   notifyId:'math',
-  importText:'',
-  importResults:null,
-  importPicked:new Set(),
-  importError:'',
-  settings:{ remind:[2880,720,120], dnd:true, badge:true },
+  settings:{
+    remind:[2880,720,120], dnd:true, badge:true,
+    quietStart:'23:00', quietEnd:'07:00',
+    remindersSync:true, remindersOnly:false, clipboardAuto:true
+  },
   sync:{ auto:true, hours:12 },
   collector:{ on:false, url:'' },
+  sources:[
+    { id:'wz', kind:'weizhujiao', name:'微助教', status:'上次读取：今天 13:36', enabled:true, warn:false },
+    { id:'wx', kind:'wework', name:'企业微信课程平台', status:'识别到 16 条候选 · 无截止日期 4 条', enabled:true, warn:false }
+  ],
+  sourceDraft:null,
   previewEmpty:false
 };
 
@@ -657,17 +681,19 @@ function buildGroups(items, now){
     today:   { title:'今天', cls:'', items:[] },
     tomorrow:{ title:'明天', cls:'', items:[] },
     week:    { title:'本周', cls:'', items:[] },
-    later:   { title:'以后', cls:'', items:[] }
+    later:   { title:'以后', cls:'', items:[] },
+    noDue:   { title:'无截止日期', cls:'', items:[] }
   };
   items.forEach(function(it){
+    if (!it.due){ buckets.noDue.items.push(it); return; }
     const diff = Math.round((startOfDay(it.due) - today0) / 864e5);
     const key = it.due < now ? 'overdue' : diff === 0 ? 'today' : diff === 1 ? 'tomorrow' : diff <= 7 ? 'week' : 'later';
     buckets[key].items.push(it);
   });
-  return ['overdue','today','tomorrow','week','later']
+  return ['overdue','today','tomorrow','week','later','noDue']
     .map(k => buckets[k])
     .filter(b => b.items.length)
-    .map(b => ({ title:b.title, cls:b.cls, items: b.items.sort((x,y) => x.due - y.due) }));
+    .map(b => ({ title:b.title, cls:b.cls, items: b.items.sort((x,y) => (x.due || Infinity) - (y.due || Infinity)) }));
 }
 
 function emptyHtml(){
@@ -687,14 +713,14 @@ function renderHome(){
     b.classList.toggle('on', b.dataset.tab === state.tab);
   });
 
-  const todo = (state.previewEmpty ? [] : state.items).filter(i => !i.done).sort((a,b) => a.due - b.due);
+  const todo = (state.previewEmpty ? [] : state.items).filter(i => !i.done).sort((a,b) => (a.due || Infinity) - (b.due || Infinity));
   if (!todo.length){
     summaryEl.innerHTML = '<span>全部完成，休息一下</span>';
   } else {
-    const upcoming = todo.filter(i => i.due >= now)[0] || todo[0];
+    const upcoming = todo.filter(i => i.due && i.due >= now)[0] || todo[0];
     summaryEl.innerHTML = '<span class="sum-lead">' + todo.length + ' 项待完成 · 最近：</span>'
       + '<span class="sum-title">' + esc(upcoming.title) + '</span>'
-      + '<span class="sum-time"> ' + countdown(upcoming.due, now).text + '</span>';
+      + '<span class="sum-time"> ' + (upcoming.due ? countdown(upcoming.due, now).text : '无截止日期') + '</span>';
   }
 
   let html = '';
@@ -1112,11 +1138,32 @@ function settingsHtml(){
     +       '<div class="chips chips-wrap chips-tight" id="setting-remind-chips">' + remindChips(s.remind, 'setting-remind') + '</div>'
     +     '</div>'
     +     '<label class="block-row"><span class="block-col"><span class="block-label">免打扰</span>'
-    +       '<span class="block-sub">23:00 – 07:00，此段提醒顺延到 07:00</span></span>'
+    +       '<span class="block-sub">' + (s.quietStart || '23:00') + ' – ' + (s.quietEnd || '07:00') + '，此段提醒顺延到结束时间</span></span>'
     +       '<span class="switch"><input type="checkbox" data-setting="dnd"' + (s.dnd ? ' checked' : '') + '><span></span></span></label>'
+    +     (s.dnd
+        ? '<div class="block-row block-row-col"><div class="quiet-line"><span class="block-sub">从</span>'
+          + '<input type="time" class="time-input" data-setting="quietStart" value="' + (s.quietStart || '23:00') + '">'
+          + '<span class="block-sub">到</span>'
+          + '<input type="time" class="time-input" data-setting="quietEnd" value="' + (s.quietEnd || '07:00') + '">'
+          + '</div></div>'
+        : '')
     +     '<label class="block-row"><span class="block-col"><span class="block-label">应用角标</span>'
     +       '<span class="block-sub">在 App 图标上显示待办数量</span></span>'
     +       '<span class="switch"><input type="checkbox" data-setting="badge"' + (s.badge ? ' checked' : '') + '><span></span></span></label>'
+    +   '</div>'
+    +   '<p class="section-label">提醒事项</p>'
+    +   '<div class="card block-card">'
+    +     '<label class="block-row"><span class="block-col"><span class="block-label">同步到系统「提醒事项」</span>'
+    +       '<span class="block-sub">只在截止前 24 小时弹一次；作业完成/删除后自动移除</span></span>'
+    +       '<span class="switch"><input type="checkbox" data-setting="remindersSync"' + (s.remindersSync ? ' checked' : '') + '><span></span></span></label>'
+    +     '<p class="src-note">' + (s.remindersSync ? '已同步 6 条（截止前 24 小时提醒一次）' : '未启用') + '</p>'
+    +     (s.remindersSync
+        ? '<label class="block-row"><span class="block-col"><span class="block-label">只用提醒事项</span>'
+          + '<span class="block-sub">关闭 App 自己的多级本地通知，只保留提醒事项的 24 小时提醒</span></span>'
+          + '<span class="switch"><input type="checkbox" data-setting="remindersOnly"' + (s.remindersOnly ? ' checked' : '') + '><span></span></span></label>'
+          + '<button class="block-row block-btn" data-act="sync-reminders"><span class="block-label">重新同步</span>'
+          + '<span class="block-chev">' + ICON.chevron + '</span></button>'
+        : '')
     +   '</div>'
     +   '<p class="section-label">数据</p>'
     +   '<div class="card block-card">'
@@ -1136,17 +1183,24 @@ function openSettings(instant){
 }
 
 /* ---------------- 数据源 sheet ---------------- */
-function sourceRow(cls, icon, name, status, checked, warn, key){
+function srcClass(kind){
+  return kind === 'weizhujiao' ? 'icon-wz' : kind === 'wecom' ? 'icon-wx' : 'icon-me';
+}
+function srcIcon(kind){
+  return kind === 'weizhujiao' ? ICON.cap : kind === 'wecom' ? ICON.building : ICON.wave;
+}
+function sourceRow(src){
   return '<div class="src-row">'
-    + '<span class="src-icon ' + cls + '">' + icon + '</span>'
-    + '<span class="src-main"><p class="src-name">' + esc(name) + '</p>'
-    +   '<p class="src-status' + (warn ? ' is-warn' : '') + '">' + status + '</p></span>'
-    + '<span class="switch"><input type="checkbox" data-src="' + key + '"' + (checked ? ' checked' : '') + '><span></span></span>'
+    + '<span class="src-icon ' + srcClass(src.kind) + '">' + srcIcon(src.kind) + '</span>'
+    + '<span class="src-main"><p class="src-name">' + esc(src.name) + '</p>'
+    +   '<p class="src-status' + (src.warn ? ' is-warn' : '') + '">' + esc(src.status) + '</p></span>'
+    + '<button class="src-edit" data-act="edit-source" data-id="' + src.id + '">编辑</button>'
+    + '<span class="switch"><input type="checkbox" data-src="' + src.id + '"' + (src.enabled ? ' checked' : '') + '><span></span></span>'
     + '</div>';
 }
 function sourcesHtml(){
-  const hrs = state.sync.hours;
-  const last = fmtDue(todayAt(8,12), new Date());
+  const hrs = state.settings ? state.sync.hours : 12;
+  const last = '今天 13:36';
   const hourPills = [6,12,24].map(function(h){
     return '<button class="pick pick-sm' + (h === hrs ? ' on' : '') + '" data-act="chip" data-kind="sync-hours" data-value="'
       + h + '">' + h + ' 小时</button>';
@@ -1155,38 +1209,107 @@ function sourcesHtml(){
     + '<div class="sheet-nav"><span></span><span class="nav-title">数据源</span>'
     +   '<button class="nav-text nav-save" data-act="close-sheet">完成</button></div>'
     + '<div class="sheet-body">'
-    +   '<p class="source-tip" id="source-tip">登录一次，之后每 ' + hrs + ' 小时自动读取</p>'
     +   '<div class="card block-card">'
-    +     '<label class="block-row"><span class="block-label">自动同步</span>'
+    +     '<label class="block-row"><span class="block-label">自动读取</span>'
     +       '<span class="switch"><input type="checkbox" data-sync="auto"' + (state.sync.auto ? ' checked' : '') + '><span></span></span></label>'
     +     '<div class="block-row"><span class="block-label" id="sync-hours-label">每 ' + hrs + ' 小时</span>'
     +       '<div class="chips chips-inline" id="sync-hours-chips">' + hourPills + '</div></div>'
-    +     '<p class="src-note">上次读取：' + last + ' · 已连接 2 个数据源</p>'
+    +     '<p class="src-note" id="source-tip">上次读取：' + last + '</p>'
+    +     '<label class="block-row"><span class="block-col"><span class="block-label">复制微助教链接后打开 App 自动读取</span>'
+    +       '<span class="block-sub">只对微助教链接生效，其他链接只提示</span></span>'
+    +       '<span class="switch"><input type="checkbox" data-setting="clipboardAuto"' + (state.settings.clipboardAuto ? ' checked' : '') + '><span></span></span></label>'
     +   '</div>'
     +   '<div class="card block-card">'
-    +     sourceRow('wz', ICON.cap, '微助教', '已连接 · 上次读取：' + last, true, false, 'wz')
-    +     sourceRow('wx', ICON.building, '企业微信课程平台', '需要重新登录', false, true, 'wework')
+    +     (state.sources.length ? state.sources.map(sourceRow).join('') : '<p class="src-note">还没有数据源，点下面添加</p>')
     +   '</div>'
     +   '<div class="card block-card collector-card' + (state.collector.on ? ' is-on' : '') + '">'
-    +     '<label class="block-row"><span class="block-label">电脑采集器（可选）</span>'
+    +     '<label class="block-row"><span class="block-label">电脑采集器（可选，需要电脑）</span>'
     +       '<span class="switch"><input type="checkbox" data-collector="on"' + (state.collector.on ? ' checked' : '') + '><span></span></span></label>'
-    +     '<p class="collector-sub">作用：电脑常开时，由电脑每 12 小时去读平台，App 只负责同步和提醒。企业微信 / 微助教在手机上打不开时用它。</p>'
-    +     '<p class="collector-note collector-hint">电脑上跑 collector.py，可严格每 12 小时抓一次；这里填它的地址</p>'
+    +     '<p class="collector-sub">作用：电脑常开时，由电脑每 12 小时去读平台，App 只负责同步和提醒。</p>'
+    +     '<p class="collector-note collector-hint">电脑上跑 collector.py，这里填它的地址</p>'
     +     '<div class="collector-extra">'
     +       '<div class="collector-field"><input id="collector-url" class="collector-input" type="text" placeholder="http://192.168.1.10:8787/duesoon" value="' + esc(state.collector.url) + '" spellcheck="false"></div>'
     +       '<p class="collector-steps">用法：① 电脑装 Python + Playwright<br>② 跑 collector.py --login 登录一次<br>③ 跑 collector.py --watch 和 serve.py<br>④ 把打印的地址填在上面</p>'
-    +       '<p class="collector-note">尚未同步过；点下面「立即读取」会一起同步</p>'
     +     '</div>'
     +   '</div>'
     + '</div>'
     + '<div class="sheet-footer">'
     +   '<button class="btn-primary" data-act="read-now">立即读取</button>'
     +   '<button class="btn-secondary-wide" data-act="add-source">添加数据源</button>'
-    +   '<button class="footer-link" data-act="open-import">备用：粘贴作业消息导入 &gt;</button>'
     + '</div>';
 }
 function openSources(instant){
   mount('sources', sourcesHtml(), instant);
+}
+
+/* ---------------- 添加 / 编辑数据源 ---------------- */
+function sourceEditorHtml(){
+  const d = state.sourceDraft;
+  const types = [['weizhujiao','微助教'],['wecom','企业微信'],['custom','自定义']].map(function(t){
+    const on = d.kind === t[0];
+    return '<button class="pick' + (on ? ' on' : '') + '" data-act="pick-source-kind" data-value="' + t[0] + '"' + (d.editing ? ' disabled' : '') + '>'
+      + t[1] + '</button>';
+  }).join('');
+  const hint = d.kind === 'weizhujiao'
+    ? '粘贴微信里复制的学生端链接（我的作业 / 天天快答都行），或直接粘贴 32 位 openid；App 会直接调接口读取。'
+    : d.kind === 'wecom'
+      ? '登录一次课程平台，之后每 12 小时自动读取；可填账号密码用于自动登录。'
+      : '任何能显示作业列表的网页都可以，登录一次后定时读取。';
+  const credentials = d.kind === 'wecom'
+    ? '<div class="field"><span class="field-label">学号 / 人员编号</span><input id="src-user" class="text-input" type="text" value="' + esc(d.user) + '" placeholder="选填，用于自动填表"></div>'
+      + '<div class="field"><span class="field-label">密码</span><input id="src-pass" class="text-input" type="password" value="' + esc(d.pass) + '" placeholder="只存在本机 Keychain"></div>'
+      + '<label class="block-row"><span class="block-col"><span class="block-label">自动识别验证码并登录</span>'
+      + '<span class="block-sub">失败会停在登录页让你手输</span></span>'
+      + '<span class="switch"><input type="checkbox" data-setting="src-auto-login"' + (d.autoLogin ? ' checked' : '') + '><span></span></span></label>'
+    : '';
+  return '<button class="grabber-hit" data-act="close-sheet"><span class="grabber"></span></button>'
+    + '<div class="sheet-nav"><button class="nav-text" data-act="close-sheet">取消</button>'
+    +   '<span class="nav-title">' + (d.editing ? '编辑数据源' : '添加数据源') + '</span>'
+    +   '<button class="nav-text nav-save" data-act="save-source">保存</button></div>'
+    + '<div class="sheet-body">'
+    +   '<p class="section-label">类型</p>'
+    +   '<div class="card block-card"><div class="chips chips-wrap" id="src-kind-chips">' + types + '</div>'
+    +     (d.editing ? '<p class="src-note">类型创建后不可更改</p>' : '') + '</div>'
+    +   '<p class="section-label">链接</p>'
+    +   '<div class="card block-card">'
+    +     '<div class="field"><span class="field-label">网页地址 / openid</span>'
+    +       '<div class="inline-field"><input id="src-url" class="text-input" type="text" value="' + esc(d.url) + '" placeholder="https://">'
+    +       '<button class="btn-secondary" data-act="paste-source">粘贴</button></div></div>'
+    +     '<p class="src-note">' + hint + '</p>'
+    +   '</div>'
+    +   (credentials ? '<p class="section-label">自动登录（可选）</p><div class="card block-card">' + credentials + '</div>' : '')
+    + '</div>';
+}
+function openSourceEditor(id, instant){
+  const src = id ? state.sources.filter(function(s){ return s.id === id; })[0] : null;
+  state.sourceDraft = src
+    ? { id:src.id, kind:src.kind, name:src.name, url:'https://v18.teachermate.cn/ttkd-wechat-ssr/courseKd?openid=4e86b344db1238c0bb9763adb629f92b', user:'', pass:'', autoLogin:true, editing:true }
+    : { id:null, kind:'weizhujiao', name:'', url:'', user:'', pass:'', autoLogin:true, editing:false };
+  mount('source-editor', sourceEditorHtml(), instant);
+}
+function saveSource(){
+  const d = state.sourceDraft;
+  if (!d) return;
+  const urlInput = $('#src-url');
+  const url = urlInput ? urlInput.value.trim() : d.url;
+  if (!url){ toast('先粘贴链接或 openid'); return; }
+  const names = { weizhujiao:'微助教', wecom:'企业微信课程平台', custom:'自定义网页' };
+  if (d.editing){
+    const src = state.sources.filter(function(s){ return s.id === d.id; })[0];
+    if (src){ src.status = '上次读取：今天 13:36'; src.warn = false; }
+    toast('已保存');
+  } else {
+    state.sources.push({
+      id:'s' + Date.now(),
+      kind:d.kind,
+      name: names[d.kind],
+      status:'已添加，等待读取',
+      enabled:true,
+      warn:false
+    });
+    toast('已添加' + names[d.kind]);
+  }
+  mount('sources', sourcesHtml());
 }
 
 /* ---------------- 连接（网页读取）sheet ---------------- */
@@ -1267,14 +1390,12 @@ function applyHash(instant){
     updateSide('home');
     return;
   }
-  updateSide(h === 'import-result' ? 'import' : h);
+  updateSide(h);
   if (h === 'home'){ state.tab = 'todo'; renderHome(); hideBanner(); closeSheet(instant); return; }
   if (h === 'notify'){ closeSheet(true); showBanner(instant); return; }
   hideBanner();
   if (h === 'detail') openDetail(state.detailId, instant);
   else if (h === 'add') openAdd(null, instant);
-  else if (h === 'import') openImport(instant, false);
-  else if (h === 'import-result') openImport(instant, true);
   else if (h === 'settings') openSettings(instant);
   else if (h === 'sources') openSources(instant);
   else if (h === 'connect') openConnect(instant);
@@ -1293,7 +1414,6 @@ document.addEventListener('click', function(e){
   switch (act){
     case 'open': state.detailId = t.dataset.id; go('detail'); break;
     case 'open-add': go('add'); break;
-    case 'open-import': go('import'); break;
     case 'open-settings': go('settings'); break;
     case 'open-sources': go('sources'); break;
     case 'close-sheet': backHome(); break;
@@ -1387,7 +1507,34 @@ document.addEventListener('click', function(e){
       toast('正在读取 2 个数据源…');
       setTimeout(function(){ toast('读取完成 · 新增 2 项作业'); }, 1500);
       break;
-    case 'add-source': go('connect'); break;
+    case 'add-source':
+      openSourceEditor(null);
+      break;
+    case 'edit-source':
+      openSourceEditor(t.dataset.id);
+      break;
+    case 'pick-source-kind':
+      if (state.sourceDraft){
+        state.sourceDraft.kind = t.dataset.value;
+        mount('source-editor', sourceEditorHtml(), true);
+      }
+      break;
+    case 'save-source':
+      saveSource();
+      break;
+    case 'paste-source': {
+      const urlInput = $('#src-url');
+      if (urlInput){
+        urlInput.value = 'https://v18.teachermate.cn/ttkd-wechat-ssr/courseKd?openid=4e86b344db1238c0bb9763adb629f92b';
+        state.sourceDraft.url = urlInput.value;
+        toast('已粘贴微助教链接');
+      }
+      break;
+    }
+    case 'sync-reminders':
+      toast('正在同步到提醒事项…');
+      setTimeout(function(){ toast('已同步 6 条'); }, 900);
+      break;
     case 'read-page':
       t.disabled = true;
       t.textContent = '读取中…';
@@ -1444,10 +1591,14 @@ sheetEl.addEventListener('input', function(e){
     state.draft.course = e.target.value;
   } else if (id === 'f-note'){
     state.draft.note = e.target.value;
-  } else if (id === 'import-text'){
-    state.importText = e.target.value;
   } else if (id === 'collector-url'){
     state.collector.url = e.target.value;
+  } else if (id === 'src-url' && state.sourceDraft){
+    state.sourceDraft.url = e.target.value;
+  } else if (id === 'src-user' && state.sourceDraft){
+    state.sourceDraft.user = e.target.value;
+  } else if (id === 'src-pass' && state.sourceDraft){
+    state.sourceDraft.pass = e.target.value;
   }
 });
 
@@ -1461,7 +1612,17 @@ sheetEl.addEventListener('change', function(e){
     const disp = $('#due-display', sheetEl);
     if (disp) disp.textContent = fmtFullDue(state.draft.due);
   } else if (el.dataset.setting){
-    state.settings[el.dataset.setting] = el.checked;
+    if (el.type === 'time'){
+      state.settings[el.dataset.setting] = el.value;
+      if (state.sheet === 'settings') mount('settings', settingsHtml(), true);
+    } else if (el.dataset.setting === 'src-auto-login' && state.sourceDraft){
+      state.sourceDraft.autoLogin = el.checked;
+    } else {
+      state.settings[el.dataset.setting] = el.checked;
+      if (state.sheet === 'settings' && el.dataset.setting === 'dnd'){
+        mount('settings', settingsHtml(), true);
+      }
+    }
   } else if (el.dataset.sync){
     state.sync[el.dataset.sync] = el.checked;
   } else if (el.dataset.collector){
@@ -1469,10 +1630,8 @@ sheetEl.addEventListener('change', function(e){
     const card = el.closest('.collector-card');
     if (card) card.classList.toggle('is-on', state.collector.on);
   } else if (el.dataset.src){
-    if (el.checked && el.dataset.src === 'wework'){
-      el.checked = false;
-      toast('需要先重新登录企业微信');
-    }
+    const src = state.sources.filter(function(s){ return s.id === el.dataset.src; })[0];
+    if (src) src.enabled = el.checked;
   } else if (el.dataset.pick != null){
     const idx = +el.dataset.pick;
     if (el.checked) state.importPicked.add(idx); else state.importPicked.delete(idx);

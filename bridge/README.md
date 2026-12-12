@@ -1,70 +1,53 @@
-# PC 桥接（可选）
+# 电脑采集器（可选，但最稳）
 
-让电脑替你去「读」平台，再把作业清单推给 iPhone。
+让电脑替你去读作业，再把清单推给 iPhone。没有服务器、没有账号体系，只在本机局域网里跑。
 
-## 两种用法
+## 什么时候用
 
-| 你想要 | 用这个 |
+| 场景 | 方案 |
 |---|---|
-| 只把作业清单喂给手机（自己写脚本） | `bridge/serve.py` |
-| 全自动：电脑登录一次，每 12 小时抓一次 | `bridge/collector.py` + `serve.py` |
+| 手机能拿到微助教链接、只是想省事 | 直接 App 里加数据源，不必用电脑 |
+| 微助教是微信小程序、手机上拿不到链接 | 电脑采集器（电脑微信里打开微助教复制链接给它） |
+| 课程平台登录态老掉、想在电脑上长期挂着 | 电脑采集器 + `--watch` |
 
-## A. 采集器（推荐，配合「每 12 小时」）
+## 安装
 
 ```bash
 pip install playwright
 playwright install chromium
+```
 
-# 第一次：开有头浏览器，登录两个平台，回车保存「作业列表页」地址
+## 用法
+
+```bash
+# 1) 首次：打开有头浏览器，登录平台 / 贴微助教链接，回车保存「作业列表页」地址
 python bridge/collector.py --login
 
-# 抓一次：无头打开两个页面 → 提取 → 解析 → bridge/assignments.json
+# 2) 手动抓一次：无头打开页面 → 提取 → 解析 → 写 bridge/assignments.json
 python bridge/collector.py
 
-# 常驻：每 12 小时抓一次
+# 3) 常驻：每 12 小时抓一次
 python bridge/collector.py --watch --interval 12
+
+# 4) 另一个终端：把清单暴露给手机
+python bridge/serve.py            # http://<电脑IP>:8787/duesoon
 ```
 
-再开一个终端把结果暴露给手机：
-
-```bash
-python bridge/serve.py          # http://<电脑IP>:8787/duesoon
-```
-
-手机：**作业提醒 → 设置 → 数据源 → 电脑采集器**，填地址，打开开关。App 会按 12 小时节奏拉一次。
-
-采集器和 App 用的是**同一份提取脚本** `ios/HomeworkReminder/HomeworkReminder/Resources/extractor.js`
-和**同一套解析规则**（`tools/parser_check.mjs` → `tools/parse_items.mjs`），所以两边识别结果一致。
-
-登录态存在 `~/.hw-reminder-profile`（Playwright 持久化 profile），过期就再跑一次 `--login`。
-
-## B. 只跑参考服务
-
-```bash
-python bridge/serve.py            # 默认 0.0.0.0:8787
-```
-
-启动后会打印形如：
-
-```
-作业提醒桥接服务已启动： http://192.168.1.23:8787/duesoon
-```
-
-在 iPhone 上：**作业提醒 → 设置 → 数据源 → 电脑采集器** 打开开关，填这个地址，点「立即同步」。
-
-要求：
-
-- iPhone 和电脑连同一个 Wi-Fi；
-- Windows 首次运行时允许防火墙放行 Python；
-- 手机浏览器能打开 `http://<IP>:8787/health` 即说明通。
+然后在手机 App：**数据源 → 电脑采集器**，填 `http://<电脑IP>:8787/duesoon`，打开开关，点「立即读取」。
+App 会按设置的间隔（默认 12 小时）拉取；电脑和手机要在**同一个 Wi-Fi**，Windows 首次运行要允许 Python 通过防火墙。
 
 ## 数据从哪来
 
-`bridge/assignments.json` 是唯一的数据源，格式见 `docs/ARCHITECTURE.md` 的「桥接 JSON 协议」。
-
-- 手动：直接编辑这个文件，App 点「立即同步」就能看到。
-- 自动：`collector.py` 覆盖它；也可以自己写脚本定时覆盖。
-- 也可以放任何能返回同样 JSON 的 HTTP 服务；App 只认这个格式。
+`bridge/assignments.json` 是唯一数据源，格式见 `docs/ARCHITECTURE.md` 的「桥接 JSON」一节。
+- 手动：直接编辑这个文件，App 点「立即读取」就能看到；
+- 自动：`collector.py` 覆盖它；你也可以自己写脚本定时覆盖；
+- 也可以放任何返回同样 JSON 的 HTTP 服务，App 只认这个格式。
 
 `serve.py` 只是参考实现，方便你把手写的 `assignments.json` 通过 HTTP 给手机。
 
+## 注意
+
+- 微助教：链接里的 `openid` 会过期（几小时到一天），过期后重新在电脑微信里复制一次链接、再跑 `collector.py --login` 更新；**别在微信里反复点链接**，重新点会让旧 openid 立即失效。
+- 课程平台：登录态存在 `~/.hw-reminder-profile`（Playwright 持久化 profile），过期就跑一次 `--login`。
+- 采集器和 App 用的是**同一份提取脚本** `ios/HomeworkReminder/HomeworkReminder/Resources/extractor.js` 和**同一套解析规则**，两边识别结果一致。
+- 采集器只是「把平台上的作业搬出来」，不代交、不签到。

@@ -27,6 +27,18 @@ final class RemindersSync: ObservableObject {
 
     // MARK: - 对外
 
+    /// 启动时调用一次：第一次会立刻弹系统「提醒事项」权限（不等同步）。
+    func requestAuthorization() {
+        queue.async {
+            self.ensureAccess { granted in
+                DispatchQueue.main.async {
+                    self.permissionDenied = !granted
+                    self.statusText = granted ? "已授权「提醒事项」" : "没有「提醒事项」权限，去系统设置里允许"
+                }
+            }
+        }
+    }
+
     /// 带 1 秒防抖：数据频繁变化时只同步最后一次。
     func sync(_ assignments: [Assignment]) {
         pendingAssignments = assignments

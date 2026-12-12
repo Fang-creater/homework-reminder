@@ -56,6 +56,9 @@ struct SettingsView: View {
                 RemindersSync.shared.clearAll()
             }
         }
+        .onChange(of: settings.remindersOnlyMode) { _ in
+            NotificationCoordinator.reschedule()
+        }
         // 设置页常驻在 sheet 里，自己也铺一层 toast，保证同步结果能看见。
         .overlay {
             ToastOverlay()
@@ -252,6 +255,19 @@ struct SettingsView: View {
                     .fixedSize(horizontal: false, vertical: true)
 
                 if settings.remindersSyncEnabled {
+                    Toggle(isOn: $settings.remindersOnlyMode) {
+                        VStack(alignment: .leading, spacing: 3) {
+                            Text("只用提醒事项")
+                                .font(.system(size: 15, weight: .regular))
+                                .foregroundColor(Theme.ink)
+                            Text("关闭 App 自己的多级本地通知，只保留提醒事项的 24 小时提醒。")
+                                .font(.system(size: 12, weight: .regular))
+                                .foregroundColor(Theme.ink2)
+                                .fixedSize(horizontal: false, vertical: true)
+                        }
+                    }
+                    .tint(Theme.accent)
+
                     Button {
                         RemindersSync.shared.sync(store.assignments)
                         toastCenter.show("正在同步到提醒事项…")
