@@ -80,6 +80,17 @@ enum AssignmentParser {
         return (title, course)
     }
 
+    /// 这行文本看起来像作业吗？（用于平台上没有截止日期的条目兜底）
+    static func looksLikeHomework(_ text: String) -> Bool {
+        let keywords = ["作业", "实验", "报告", "习题", "练习", "测验", "任务", "论文", "训练"]
+        guard text.count >= 4, text.count <= 300 else { return false }
+        guard keywords.contains(where: { text.contains($0) }) else { return false }
+        guard !isStatusOnly(text) else { return false }
+        let identity = identity(from: text)
+        let title = identity.title.trimmingCharacters(in: .whitespacesAndNewlines)
+        return title != "未命名作业" && title.count >= 2 && title.count <= 40
+    }
+
     // MARK: - 组装单项
 
     private static func makeParsed(

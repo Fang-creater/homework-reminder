@@ -132,15 +132,16 @@ enum WeizhujiaoAPI {
 
     private static func makeRemote(_ item: [String: Any], courseName: String) -> RemoteAssignment? {
         guard let title = (item["name"] as? String)?.trimmingCharacters(in: .whitespacesAndNewlines),
-              !title.isEmpty,
-              let deadlineText = item["deadline"] as? String,
-              let deadline = parseDate(deadlineText) else {
+              !title.isEmpty else {
             return nil
         }
+        // 有的作业没有截止日期（长期作业）：照样收，交给「无截止日期」分组。
+        let deadline = (item["deadline"] as? String).flatMap(parseDate)
         let rawStatus = item["status"] as? Int ?? 0
         let status = remoteStatus(from: rawStatus)
         let course = courseName.isEmpty ? "未分类" : courseName
         var notes = "微助教 · \(course) · \(status.displayName)"
+        if deadline == nil { notes += "（无截止日期）" }
         if let submitTime = item["submitTime"] as? String {
             notes += "\n提交时间：\(submitTime)"
         }

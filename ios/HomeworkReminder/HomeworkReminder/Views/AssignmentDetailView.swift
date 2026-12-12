@@ -96,21 +96,27 @@ struct AssignmentDetailView: View {
     }
 
     private func deadlineCard(_ assignment: Assignment) -> some View {
-        let urgency = Urgency.of(assignment.deadline)
+        let urgency = assignment.deadline.map { Urgency.of($0) }
         return VStack(alignment: .leading, spacing: 6) {
             Text(Formatting.deadlineText(assignment.deadline))
                 .font(.system(size: 22, weight: .bold))
                 .foregroundColor(Theme.ink)
 
-            Text(Formatting.countdown(assignment.deadline))
-                .font(.system(size: 14, weight: .semibold))
-                .foregroundColor(urgency.color)
+            if urgency != nil {
+                Text(Formatting.countdown(assignment.deadline))
+                    .font(.system(size: 14, weight: .semibold))
+                    .foregroundColor(urgency?.color ?? Theme.ink2)
+            } else {
+                Text("这个作业在平台上没有截止日期")
+                    .font(.system(size: 13, weight: .regular))
+                    .foregroundColor(Theme.ink2)
+            }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(16)
         .background(
             RoundedRectangle(cornerRadius: Theme.cardRadius, style: .continuous)
-                .fill(urgency.cardBackground)
+                .fill(urgency?.cardBackground ?? Theme.card)
         )
     }
 

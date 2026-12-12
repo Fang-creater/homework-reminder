@@ -29,7 +29,7 @@ enum BridgeSync {
         let title: String
         let course: String?
         let platform: String?
-        let deadline: String
+        let deadline: String?
         let notes: String?
         let reminders: [Int]?
     }
@@ -118,7 +118,8 @@ enum BridgeSync {
 
 extension BridgeSync.Item {
     func toAssignment() -> Assignment? {
-        guard let date = BridgeSync.parseDate(deadline) else { return nil }
+        // 采集器没给截止时间时，照样收：归到「无截止日期」分组。
+        let date = deadline.flatMap { BridgeSync.parseDate($0) }
 
         let source: TaskSource
         if let platform {

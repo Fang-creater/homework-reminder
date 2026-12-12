@@ -11,6 +11,7 @@ struct WebLoginView: View {
         let url: String
         let items: [ParsedAssignment]
         let doneRemotes: [RemoteAssignment]
+        let openEndedRemotes: [RemoteAssignment]
     }
 
     @EnvironmentObject private var store: AssignmentStore
@@ -75,7 +76,11 @@ struct WebLoginView: View {
                  : diagnosticsSummary)
         }
         .sheet(item: $preview, onDismiss: handlePreviewDismiss) { item in
-            CapturePreviewSheet(items: item.items, completedCount: item.doneRemotes.count) {
+            CapturePreviewSheet(
+                items: item.items,
+                completedCount: item.doneRemotes.count,
+                openEndedCount: item.openEndedRemotes.count
+            ) {
                 importPreview(item)
             }
         }
@@ -319,7 +324,22 @@ struct WebLoginView: View {
         }
 
         let parsed = parseItems(snapshot.items)
-        guard !parsed.isEmpty || !doneRemotes.isEmpty else {
+        let openEndedRemotes = snapshot.items.compactMap { item -> RemoteAssignment? in
+            guard !item.remoteStatus.isDoneOnPlatform else { return nil }
+            let text = item.text.trimmingCharacters(in: .whitespacesAndNewlines)
+            guard AssignmentParser.looksLikeHomework(text) else { return nil }
+            guard AssignmentParser.parse(text, defaultSource: source.kind.taskSource).isEmpty else { return nil }
+            let identity = AssignmentParser.identity(from: text)
+            return RemoteAssignment(
+                title: identity.title,
+                course: identity.course,
+                deadline: nil,
+                status: .pending,
+                notes: "无截止日期"
+            )
+        }
+
+        guard !parsed.isEmpty || !doneRemotes.isEmpty || !openEndedRemotes.isEmpty else {
             let reason = snapshot.items.isEmpty
                 ? nil
                 : "页面里有 \(snapshot.items.count) 条候选，但没解析出截止时间"
@@ -327,7 +347,7 @@ struct WebLoginView: View {
             return
         }
         let currentURL = model.webView.url?.absoluteString ?? snapshot.url
-        preview = CapturePreview(url: currentURL, items: parsed, doneRemotes: doneRemotes)
+        preview = CapturePreview(url: currentURL, items: parsed, doneRemotes: doneRemotes, openEndedRemotes: openEndedRemotes)
     }
 
     private func parseItems(_ items: [CapturedItem]) -> [ParsedAssignment] {
@@ -367,7 +387,11 @@ struct WebLoginView: View {
 
     private func importPreview(_ item: CapturePreview) {
         let assignments = item.items.map { $0.makeAssignment(reminders: settings.defaultReminders) }
-        let imported = store.importAssignments(assignments)
+        let importedBaseline = store.importAssignments(assignments)
+        let openEndedOutcome = item.openEndedRemotes.isEmpty
+            ? nil
+            : store.reconcile(item.openEndedRemotes, source: source.kind.taskSource)
+        let imported = importedBaseline + (openEndedOutcome?.imported ?? 0)
         let completed = item.doneRemotes.isEmpty
             ? 0
             : store.reconcile(item.doneRemotes, source: source.kind.taskSource).completed
@@ -469,6 +493,7 @@ final class WebViewModel: NSObject, ObservableObject, WKUIDelegate, WKNavigation
 private struct CapturePreviewSheet: View {
     let items: [ParsedAssignment]
     let completedCount: Int
+    let openEndedCount: Int
     let onImport: () -> Void
 
     @Environment(\.dismiss) private var dismiss
@@ -476,7 +501,7 @@ private struct CapturePreviewSheet: View {
     var body: some View {
         VStack(spacing: 0) {
             HStack {
-                Text("读取到 \(items.count) 项")
+                Text("读取到 \(items.count + openEndedCount) 项")
                     .font(.system(size: 20, weight: .bold))
                     .foregroundColor(Theme.ink)
 
@@ -507,6 +532,12 @@ private struct CapturePreviewSheet: View {
                             .foregroundColor(Theme.accent)
                     }
 
+                    if openEndedCount > 0 {
+                        Text("另外 \(openEndedCount) 项没有截止日期，会归到「无截止日期」分组，不排提醒。")
+                            .font(.system(size: 12.5, weight: .regular))
+                            .foregroundColor(Theme.ink2)
+                    }
+
                     Card {
                         VStack(spacing: 0) {
                             ForEach(items) { item in
@@ -527,7 +558,7 @@ private struct CapturePreviewSheet: View {
                 onImport()
                 dismiss()
             } label: {
-                Text("导入 \(items.count) 项")
+                Text("导入 \(items.count + openEndedCount) 项")
             }
             .buttonStyle(PrimaryButtonStyle())
             .padding(.horizontal, Theme.pagePadding)

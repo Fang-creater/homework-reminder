@@ -58,7 +58,7 @@ struct AssignmentListView: View {
         Group {
             if store.pendingCount == 0 {
                 Text("全部完成，休息一下")
-            } else if let next = store.activeAssignments.first(where: { $0.deadline > Date() }) {
+            } else if let next = store.activeAssignments.first(where: { ($0.deadline ?? .distantFuture) > Date() }) {
                 Text("\(store.pendingCount) 项待完成 · 最近：\(next.title) \(Formatting.countdownShort(next.deadline))")
             } else {
                 Text("\(store.pendingCount) 项待完成 · 都已经到期了")
@@ -270,6 +270,7 @@ struct AssignmentListView: View {
         case .overdue: return Theme.danger
         case .today: return Theme.warn
         case .tomorrow, .thisWeek, .later: return Theme.ink2
+        case .noDeadline: return Theme.ink3
         }
     }
 

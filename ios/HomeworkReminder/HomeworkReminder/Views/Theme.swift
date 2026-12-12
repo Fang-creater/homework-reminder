@@ -112,20 +112,32 @@ struct SourceChip: View {
 // MARK: - 倒计时 pill
 
 struct CountdownPill: View {
-    let deadline: Date
+    let deadline: Date?
     var now: Date = Date()
 
     var body: some View {
-        let urgency = Urgency.of(deadline, now: now)
-        Text(Formatting.countdownShort(deadline, now: now))
-            .font(.system(size: 12, weight: .semibold))
-            .foregroundColor(urgency.pillForeground)
-            .padding(.horizontal, 8)
-            .frame(height: 22)
-            .background(
-                Capsule(style: .continuous)
-                    .fill(urgency.pillBackground)
-            )
+        if let deadline {
+            let urgency = Urgency.of(deadline, now: now)
+            Text(Formatting.countdownShort(deadline, now: now))
+                .font(.system(size: 12, weight: .semibold))
+                .foregroundColor(urgency.pillForeground)
+                .padding(.horizontal, 8)
+                .frame(height: 22)
+                .background(
+                    Capsule(style: .continuous)
+                        .fill(urgency.pillBackground)
+                )
+        } else {
+            Text("无截止")
+                .font(.system(size: 12, weight: .semibold))
+                .foregroundColor(Theme.ink3)
+                .padding(.horizontal, 8)
+                .frame(height: 22)
+                .background(
+                    Capsule(style: .continuous)
+                        .fill(Theme.bg)
+                )
+        }
     }
 }
 

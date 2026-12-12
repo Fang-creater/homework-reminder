@@ -201,6 +201,20 @@ final class SyncCoordinator: ObservableObject {
             }
 
             let parsed = AssignmentParser.parse(text, defaultSource: source.kind.taskSource)
+            if parsed.isEmpty {
+                // 平台上没有截止时间的作业：解析器拿不到日期，但这一行明显是作业，照样收。
+                if AssignmentParser.looksLikeHomework(text) {
+                    let identity = AssignmentParser.identity(from: text)
+                    remotes.append(RemoteAssignment(
+                        title: identity.title,
+                        course: identity.course,
+                        deadline: nil,
+                        status: .pending,
+                        notes: "来自 \(source.name) · 无截止日期"
+                    ))
+                }
+                continue
+            }
             for assignment in parsed {
                 remotes.append(RemoteAssignment(
                     title: assignment.title,

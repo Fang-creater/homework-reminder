@@ -22,8 +22,9 @@ enum Formatting {
         timeFormatter.string(from: date)
     }
 
-    /// `今天 23:59` / `明天 12:00` / `昨天 23:59` / `12月15日 20:00`
-    static func deadlineText(_ date: Date, now: Date = Date(), calendar: Calendar = .current) -> String {
+    /// `今天 23:59` / `明天 12:00` / `昨天 23:59` / `12月15日 20:00` / `无截止日期`
+    static func deadlineText(_ date: Date?, now: Date = Date(), calendar: Calendar = .current) -> String {
+        guard let date else { return "无截止日期" }
         if calendar.isDate(date, inSameDayAs: now) {
             return "今天 \(time(date))"
         }
@@ -42,8 +43,9 @@ enum Formatting {
         return "\(calendar.component(.year, from: date))年\(calendar.component(.month, from: date))月\(calendar.component(.day, from: date))日 \(time(date))"
     }
 
-    /// `还剩 12 小时` / `逾期 2 天`
-    static func countdown(_ date: Date, now: Date = Date()) -> String {
+    /// `还剩 12 小时` / `逾期 2 天` / `无截止日期`
+    static func countdown(_ date: Date?, now: Date = Date()) -> String {
+        guard let date else { return "无截止日期" }
         let diff = date.timeIntervalSince(now)
         if diff < 0 {
             return "逾期 \(duration(abs(diff)))"
@@ -51,8 +53,9 @@ enum Formatting {
         return "还剩 \(duration(diff))"
     }
 
-    /// `剩 12 小时` / `逾期 2 天`（列表 pill 用）
-    static func countdownShort(_ date: Date, now: Date = Date()) -> String {
+    /// `剩 12 小时` / `逾期 2 天`（列表 pill 用）；无截止日期返回空串
+    static func countdownShort(_ date: Date?, now: Date = Date()) -> String {
+        guard let date else { return "" }
         let diff = date.timeIntervalSince(now)
         if diff < 0 {
             return "逾期 \(duration(abs(diff)))"

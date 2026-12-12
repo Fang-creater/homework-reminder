@@ -25,7 +25,9 @@ final class AssignmentStore: ObservableObject {
     // MARK: - 读
 
     var activeAssignments: [Assignment] {
-        assignments.filter { !$0.isCompleted }.sorted { $0.deadline < $1.deadline }
+        assignments
+            .filter { !$0.isCompleted }
+            .sorted { ($0.deadline ?? .distantFuture) < ($1.deadline ?? .distantFuture) }
     }
 
     var completedAssignments: [Assignment] {
@@ -40,7 +42,8 @@ final class AssignmentStore: ObservableObject {
 
     var overdueCount: Int {
         assignments.reduce(0) { partial, item in
-            partial + ((item.isCompleted || item.deadline >= Date()) ? 0 : 1)
+            guard !item.isCompleted, let deadline = item.deadline else { return partial }
+            return partial + (deadline < Date() ? 1 : 0)
         }
     }
 
@@ -54,7 +57,9 @@ final class AssignmentStore: ObservableObject {
 
     /// 主页分组：已逾期 / 今天 / 明天 / 本周 / 以后（空组不返回）。
     func groupedActive(now: Date = Date(), calendar: Calendar = .current) -> [AssignmentGroup] {
-        let active = assignments.filter { !$0.isCompleted }.sorted { $0.deadline < $1.deadline }
+        let active = assignments
+            .filter { !$0.isCompleted }
+            .sorted { ($0.deadline ?? .distantFuture) < ($1.deadline ?? .distantFuture) }
         var buckets: [DeadlineGroup: [Assignment]] = [:]
         for item in active {
             let group = item.deadlineGroup(now: now, calendar: calendar)
@@ -84,10 +89,16 @@ final class AssignmentStore: ObservableObject {
 
         for item in newItems {
             if let index = assignments.firstIndex(where: { candidate in
-                !candidate.isCompleted
-                    && candidate.source == item.source
-                    && candidate.title == item.title
-                    && abs(candidate.deadline.timeIntervalSince(item.deadline)) <= 3 * 3600
+                guard !candidate.isCompleted,
+                      candidate.source == item.source,
+                      candidate.title == item.title else { return false }
+                switch (candidate.deadline, item.deadline) {
+                case let (left?, right?):
+                    return abs(left.timeIntervalSince(right)) <= 3 * 3600
+                default:
+                    // 任一方没有截止日期（或后来补上/去掉了），同来源同标题就视为同一条
+                    return true
+                }
             }) {
                 if assignments[index].deadline != item.deadline
                     || (!item.course.isEmpty && assignments[index].course != item.course)
@@ -241,7 +252,8 @@ extension AssignmentStore {
                         itemChanged = true
                     }
                 } else if let deadline = remote.deadline {
-                    if abs(item.deadline.timeIntervalSince(deadline)) > 60 {
+                    let changedDeadline = item.deadline.map { abs($0.timeIntervalSince(deadline)) > 60 } ?? true
+                    if changedDeadline {
                         item.deadline = deadline
                         if !remote.course.isEmpty { item.course = remote.course }
                         outcome.updated += 1
@@ -257,13 +269,13 @@ extension AssignmentStore {
             }
 
             // 平台上已提交、但本地没有的，不新建（避免把历史作业翻出来）
-            guard !remote.status.isDoneOnPlatform, let deadline = remote.deadline else { continue }
+            guard !remote.status.isDoneOnPlatform else { continue }
 
             var item = Assignment(
                 title: title,
                 course: remote.course,
                 source: source,
-                deadline: deadline,
+                deadline: remote.deadline,
                 notes: remote.notes,
                 reminders: AppSettings.shared.defaultReminders,
                 externalID: remote.externalID
@@ -293,10 +305,13 @@ extension AssignmentStore {
 
         if let deadline = remote.deadline {
             if let index = candidates.first(where: {
-                abs(assignments[$0].deadline.timeIntervalSince(deadline)) <= 3 * 3600
+                guard let localDeadline = assignments[$0].deadline else { return false }
+                return abs(localDeadline.timeIntervalSince(deadline)) <= 3 * 3600
             }) {
                 return index
             }
+        } else if let index = candidates.first(where: { assignments[$0].deadline == nil }) {
+            return index
         }
         return candidates.first(where: { !assignments[$0].isCompleted }) ?? candidates.first
     }

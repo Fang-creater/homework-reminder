@@ -17,6 +17,7 @@ struct AssignmentEditorView: View {
     @State private var course: String
     @State private var source: TaskSource
     @State private var deadline: Date
+    @State private var hasDeadline: Bool
     @State private var reminders: [ReminderOffset]
     @State private var notes: String
 
@@ -28,13 +29,15 @@ struct AssignmentEditorView: View {
             _course = State(initialValue: "")
             _source = State(initialValue: .personal)
             _deadline = State(initialValue: Self.defaultDeadline())
+            _hasDeadline = State(initialValue: true)
             _reminders = State(initialValue: defaultReminders)
             _notes = State(initialValue: "")
         case .edit(let assignment):
             _title = State(initialValue: assignment.title)
             _course = State(initialValue: assignment.course)
             _source = State(initialValue: assignment.source)
-            _deadline = State(initialValue: assignment.deadline)
+            _deadline = State(initialValue: assignment.deadline ?? Self.defaultDeadline())
+            _hasDeadline = State(initialValue: assignment.deadline != nil)
             _reminders = State(initialValue: assignment.reminders)
             _notes = State(initialValue: assignment.notes)
         }
@@ -192,21 +195,35 @@ struct AssignmentEditorView: View {
 
                     Spacer()
 
-                    Text(Formatting.deadlineText(deadline))
+                    Text(Formatting.deadlineText(hasDeadline ? deadline : nil))
                         .font(.system(size: 16, weight: .semibold))
-                        .foregroundColor(Theme.ink)
+                        .foregroundColor(hasDeadline ? Theme.ink : Theme.ink3)
                 }
 
-                HStack(spacing: 10) {
-                    DatePicker("日期", selection: $deadline, displayedComponents: .date)
-                        .labelsHidden()
-                        .datePickerStyle(CompactDatePickerStyle())
+                Toggle(isOn: $hasDeadline) {
+                    Text("没有截止日期（平台上就是长期作业）")
+                        .font(.system(size: 13, weight: .regular))
+                        .foregroundColor(Theme.ink2)
+                }
+                .tint(Theme.accent)
 
-                    DatePicker("时间", selection: $deadline, displayedComponents: .hourAndMinute)
-                        .labelsHidden()
-                        .datePickerStyle(CompactDatePickerStyle())
+                if hasDeadline {
+                    HStack(spacing: 10) {
+                        DatePicker("日期", selection: $deadline, displayedComponents: .date)
+                            .labelsHidden()
+                            .datePickerStyle(CompactDatePickerStyle())
 
-                    Spacer(minLength: 0)
+                        DatePicker("时间", selection: $deadline, displayedComponents: .hourAndMinute)
+                            .labelsHidden()
+                            .datePickerStyle(CompactDatePickerStyle())
+
+                        Spacer(minLength: 0)
+                    }
+                } else {
+                    Text("无截止日期的作业会归到「无截止日期」分组，不排提醒。")
+                        .font(.system(size: 11.5, weight: .regular))
+                        .foregroundColor(Theme.ink3)
+                        .fixedSize(horizontal: false, vertical: true)
                 }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
@@ -286,6 +303,7 @@ struct AssignmentEditorView: View {
         let trimmedCourse = course.trimmingCharacters(in: .whitespacesAndNewlines)
         let trimmedNotes = notes.trimmingCharacters(in: .whitespacesAndNewlines)
         let sortedReminders = reminders.sorted { $0.minutes > $1.minutes }
+        let finalDeadline: Date? = hasDeadline ? deadline : nil
 
         switch mode {
         case .create:
@@ -294,7 +312,7 @@ struct AssignmentEditorView: View {
                     title: trimmedTitle,
                     course: trimmedCourse,
                     source: source,
-                    deadline: deadline,
+                    deadline: finalDeadline,
                     notes: trimmedNotes,
                     reminders: sortedReminders
                 )
@@ -304,7 +322,7 @@ struct AssignmentEditorView: View {
             updated.title = trimmedTitle
             updated.course = trimmedCourse
             updated.source = source
-            updated.deadline = deadline
+            updated.deadline = finalDeadline
             updated.notes = trimmedNotes
             updated.reminders = sortedReminders
             store.update(updated)

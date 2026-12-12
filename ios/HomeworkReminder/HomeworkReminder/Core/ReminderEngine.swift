@@ -24,8 +24,11 @@ enum ReminderEngine {
         var plans: [ReminderPlan] = []
 
         for assignment in assignments where !assignment.isCompleted {
+            // 无截止日期的作业不排提醒，只在列表里显示
+            guard let deadline = assignment.deadline else { continue }
+
             for offset in assignment.reminders.sorted(by: { $0.minutes > $1.minutes }) {
-                let rawFireDate = assignment.deadline.addingTimeInterval(-Double(offset.minutes) * 60)
+                let rawFireDate = deadline.addingTimeInterval(-Double(offset.minutes) * 60)
                 // 已经过去的档位直接跳过（比如只剩 3 小时时才导入的作业）。
                 guard rawFireDate > now.addingTimeInterval(30) else { continue }
 
@@ -41,8 +44,8 @@ enum ReminderEngine {
                     assignmentID: assignment.id,
                     fireDate: fireDate,
                     offset: offset,
-                    title: "「\(assignment.title)」\(Formatting.countdownShort(assignment.deadline, now: fireDate))",
-                    body: "\(Formatting.deadlineText(assignment.deadline, now: fireDate, calendar: calendar)) 截止 · \(subtitle)"
+                    title: "「\(assignment.title)」\(Formatting.countdownShort(deadline, now: fireDate))",
+                    body: "\(Formatting.deadlineText(deadline, now: fireDate, calendar: calendar)) 截止 · \(subtitle)"
                 )
                 plans.append(plan)
             }

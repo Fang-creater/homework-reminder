@@ -96,6 +96,7 @@ enum DeadlineGroup: Int, CaseIterable, Identifiable {
     case tomorrow
     case thisWeek
     case later
+    case noDeadline
 
     var id: Int { rawValue }
 
@@ -106,6 +107,7 @@ enum DeadlineGroup: Int, CaseIterable, Identifiable {
         case .tomorrow: return "明天"
         case .thisWeek: return "本周"
         case .later: return "以后"
+        case .noDeadline: return "无截止日期"
         }
     }
 }
@@ -192,7 +194,8 @@ struct Assignment: Identifiable, Codable, Equatable, Hashable {
     var title: String
     var course: String
     var source: TaskSource
-    var deadline: Date
+    /// nil = 平台上没有截止日期（例如「长期作业」），会归到「无截止日期」分组，不排提醒。
+    var deadline: Date?
     var notes: String
     var reminders: [ReminderOffset]
     var createdAt: Date
@@ -207,7 +210,7 @@ struct Assignment: Identifiable, Codable, Equatable, Hashable {
         title: String,
         course: String = "",
         source: TaskSource = .personal,
-        deadline: Date,
+        deadline: Date?,
         notes: String = "",
         reminders: [ReminderOffset] = ReminderOffset.defaults,
         createdAt: Date = Date(),
@@ -230,16 +233,20 @@ struct Assignment: Identifiable, Codable, Equatable, Hashable {
 
     var isCompleted: Bool { completedAt != nil }
 
-    var isOverdue: Bool { completedAt == nil && deadline < Date() }
+    var isOverdue: Bool {
+        guard completedAt == nil, let deadline else { return false }
+        return deadline < Date()
+    }
 
-    /// 导入去重键：来源 + 标题 + 截止时间（精确到分钟）。
+    /// 导入去重键：来源 + 标题 + 截止时间（精确到分钟）；无截止日期用 -1。
     var dedupeKey: String {
         let trimmed = title.trimmingCharacters(in: .whitespacesAndNewlines)
-        let minute = Int(deadline.timeIntervalSince1970 / 60)
+        let minute = deadline.map { Int($0.timeIntervalSince1970 / 60) } ?? -1
         return "\(source.rawValue)|\(trimmed)|\(minute)"
     }
 
     func deadlineGroup(now: Date = Date(), calendar: Calendar = .current) -> DeadlineGroup {
+        guard let deadline else { return .noDeadline }
         if deadline < now { return .overdue }
         if calendar.isDate(deadline, inSameDayAs: now) { return .today }
         if let tomorrow = calendar.date(byAdding: .day, value: 1, to: now),
