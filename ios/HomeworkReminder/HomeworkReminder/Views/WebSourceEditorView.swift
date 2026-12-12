@@ -25,8 +25,8 @@ struct WebSourceEditorView: View {
         self.mode = mode
         switch mode {
         case .create:
-            _kind = State(initialValue: .wecom)
-            _url = State(initialValue: WebSourceKind.wecom.suggestedURL)
+            _kind = State(initialValue: .weizhujiao)
+            _url = State(initialValue: "")
         case .edit(let source):
             _kind = State(initialValue: source.kind)
             _url = State(initialValue: source.url)
@@ -143,7 +143,7 @@ struct WebSourceEditorView: View {
                         }
                     }
 
-                    Text("微助教不用在这里添加：回数据源页点「微助教：复制链接后点这里」即可。")
+                    Text("微助教：粘贴带 openid 的链接（或直接粘贴 32 位 openid），保存后点这一行就会直接读作业。")
                         .font(.system(size: 11.5, weight: .regular))
                         .foregroundColor(Theme.ink3)
                         .fixedSize(horizontal: false, vertical: true)
@@ -153,9 +153,9 @@ struct WebSourceEditorView: View {
         }
     }
 
-    /// 新建时只提供企业微信 / 自定义；微助教走顶部「复制链接」入口，避免重复。
+    /// 新建时三种类型都放在这里，统一入口。
     private var createKinds: [WebSourceKind] {
-        [.wecom, .custom]
+        WebSourceKind.allCases
     }
 
     private func kindChip(_ item: WebSourceKind) -> some View {
@@ -192,7 +192,7 @@ struct WebSourceEditorView: View {
         kind = newKind
         let current = url.trimmingCharacters(in: .whitespacesAndNewlines)
         if current.isEmpty || current == previous.suggestedURL {
-            url = newKind.suggestedURL
+            url = newKind == .weizhujiao ? "" : newKind.suggestedURL
         }
     }
 
@@ -221,7 +221,7 @@ struct WebSourceEditorView: View {
 
                     PasteButton(payloadType: String.self) { strings in
                         guard let pasted = strings.first else { return }
-                        let cleaned = sanitizedURL(pasted)
+                        let cleaned = normalizedInput(pasted)
                         guard !cleaned.isEmpty else { return }
                         withAnimation(.easeInOut(duration: 0.15)) {
                             url = cleaned
@@ -235,13 +235,15 @@ struct WebSourceEditorView: View {
                     Text("请输入以 http:// 或 https:// 开头的完整链接")
                         .font(.system(size: 12, weight: .regular))
                         .foregroundColor(Theme.danger)
-                } else if kind == .weizhujiao && !trimmedURL.lowercased().contains("openid=") {
-                    Text("微助教：要粘贴带 openid 的完整学生端链接（在微信「微助教 → 我的作业」里复制）")
+                } else if kind == .weizhujiao && WeizhujiaoAPI.openid(fromText: trimmedURL) == nil {
+                    Text("微助教：粘贴带 openid 的链接，或直接粘贴 32 位 openid（在微信「我的作业 / 天天快答」里复制）")
                         .font(.system(size: 12, weight: .regular))
                         .foregroundColor(Theme.warn)
                         .fixedSize(horizontal: false, vertical: true)
                 } else if trimmedURL.isEmpty {
-                    Text("可以填登录页，也可以直接填作业列表页")
+                    Text(kind == .weizhujiao
+                         ? "把微信里复制的微助教链接粘贴到这里"
+                         : "可以填登录页，也可以直接填作业列表页")
                         .font(.system(size: 12, weight: .regular))
                         .foregroundColor(Theme.ink3)
                 }
@@ -263,6 +265,22 @@ struct WebSourceEditorView: View {
             return false
         }
         return true
+    }
+
+    /// 微助教：把「链接 / 夹带文字的链接 / 裸 openid」统一成学生端链接。
+    private func normalizedInput(_ raw: String) -> String {
+        if kind == .weizhujiao, let openid = WeizhujiaoAPI.openid(fromText: raw) {
+            return "https://v18.teachermate.cn/wechat-pro-ssr/student/homework?openid=\(openid)"
+        }
+        return sanitizedURL(raw)
+    }
+
+    /// 微助教必须有 openid 才能保存；其他类型是普通 URL 校验。
+    private var canSave: Bool {
+        if kind == .weizhujiao {
+            return WeizhujiaoAPI.openid(fromText: trimmedURL) != nil
+        }
+        return isURLValid
     }
 
     /// 分享过来的文本可能带说明文字，尽量截出里面的链接。
@@ -377,8 +395,8 @@ struct WebSourceEditorView: View {
             Button(action: save) {
                 Text("保存")
             }
-            .buttonStyle(PrimaryButtonStyle(fill: isURLValid ? Theme.accent : Theme.ink3))
-            .disabled(!isURLValid)
+            .buttonStyle(PrimaryButtonStyle(fill: canSave ? Theme.accent : Theme.ink3))
+            .disabled(!canSave)
             .padding(.horizontal, Theme.pagePadding)
             .padding(.top, 10)
             .padding(.bottom, 10)
@@ -392,8 +410,8 @@ struct WebSourceEditorView: View {
     // MARK: - 动作
 
     private func save() {
-        guard isURLValid else { return }
-        let finalURL = trimmedURL
+        guard canSave else { return }
+        let finalURL = normalizedInput(trimmedURL)
         let sourceID: UUID
 
         switch mode {

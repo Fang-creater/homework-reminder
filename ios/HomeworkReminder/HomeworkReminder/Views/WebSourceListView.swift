@@ -23,7 +23,6 @@ struct WebSourceListView: View {
     @ObservedObject private var sync = SyncCoordinator.shared
 
     @State private var sheet: SourceSheet?
-    @State private var showLinkHelp = false
 
     var body: some View {
         VStack(spacing: 0) {
@@ -32,7 +31,6 @@ struct WebSourceListView: View {
             ScrollView(showsIndicators: false) {
                 VStack(alignment: .leading, spacing: 14) {
                     introBar
-                    pasteWeizhujiaoCard
                     autoSyncCard
                     sourcesSection
                     bridgeCard
@@ -53,16 +51,6 @@ struct WebSourceListView: View {
         .sheet(item: $sheet) { item in
             sheetContent(for: item)
                 .environmentObject(toastCenter)
-        }
-        .alert("怎么拿到微助教链接？", isPresented: $showLinkHelp) {
-            Button("知道了", role: .cancel) {}
-        } message: {
-            Text("""
-            ① 微信里打开微助教（我的作业 / 天天快答 / 任意页面），右上角 ··· → 复制链接
-            ② 或 ··· → 在浏览器打开，再从 Safari 地址栏复制 / 分享到「作业提醒」
-            ③ 小程序里没有链接：改用公众号入口，或在电脑微信里复制
-            ④ 只拿到 32 位 openid 也行，直接粘贴即可
-            """)
         }
         .onChange(of: settings.autoSyncIntervalHours) { _ in
             BackgroundSync.scheduleNext()
@@ -159,6 +147,16 @@ struct WebSourceListView: View {
                     .font(.system(size: 12, weight: .regular))
                     .foregroundColor(Theme.ink3)
                     .fixedSize(horizontal: false, vertical: true)
+
+                Toggle(isOn: Binding(
+                    get: { settings.autoReadClipboardLink },
+                    set: { settings.autoReadClipboardLink = $0 }
+                )) {
+                    Text("复制微助教链接后打开 App 自动读取")
+                        .font(.system(size: 12.5, weight: .regular))
+                        .foregroundColor(Theme.ink2)
+                }
+                .tint(Theme.accent)
             }
             .frame(maxWidth: .infinity, alignment: .leading)
         }
@@ -333,91 +331,6 @@ struct WebSourceListView: View {
         .frame(maxWidth: .infinity)
         .padding(.horizontal, 24)
         .padding(.vertical, 28)
-    }
-
-    // MARK: - 微助教：粘贴链接直接读
-
-    private var pasteWeizhujiaoCard: some View {
-        Card(padding: 14) {
-            VStack(alignment: .leading, spacing: 8) {
-                HStack(spacing: 6) {
-                    Image(systemName: "doc.on.clipboard")
-                        .font(.system(size: 13, weight: .semibold))
-                        .foregroundColor(Theme.accent)
-
-                    Text("微助教：复制链接后点这里")
-                        .font(.system(size: 14, weight: .semibold))
-                        .foregroundColor(Theme.ink)
-
-                    Spacer()
-
-                    Button {
-                        showLinkHelp = true
-                    } label: {
-                        Image(systemName: "questionmark.circle")
-                            .font(.system(size: 14, weight: .medium))
-                            .foregroundColor(Theme.ink3)
-                    }
-                    .buttonStyle(.plain)
-                }
-
-                Text("微信里打开微助教（「我的作业」或「天天快答」等任意页面）→ 右上角 ··· → 复制链接；回来点下面的按钮，App 会直接调接口读取（不用打开网页）。")
-                    .font(.system(size: 11.5, weight: .regular))
-                    .foregroundColor(Theme.ink2)
-                    .lineSpacing(2)
-                    .fixedSize(horizontal: false, vertical: true)
-
-                PasteButton(payloadType: String.self) { strings in
-                    guard let text = strings.first else { return }
-                    handlePastedWeizhujiao(text)
-                }
-                .buttonBorderShape(.roundedRectangle(radius: 10))
-                .controlSize(.large)
-
-                Toggle(isOn: Binding(
-                    get: { settings.autoReadClipboardLink },
-                    set: { settings.autoReadClipboardLink = $0 }
-                )) {
-                    Text("复制微助教链接后打开 App 自动读取")
-                        .font(.system(size: 12.5, weight: .regular))
-                        .foregroundColor(Theme.ink2)
-                }
-                .tint(Theme.accent)
-            }
-            .frame(maxWidth: .infinity, alignment: .leading)
-        }
-    }
-
-    private func handlePastedWeizhujiao(_ text: String) {
-        guard let openid = WeizhujiaoAPI.openid(fromText: text) else {
-            toastCenter.show("没找到微助教链接或 openid")
-            return
-        }
-        let url = firstWeizhujiaoURL(in: text)
-            ?? "https://v18.teachermate.cn/wechat-pro-ssr/student/homework?openid=\(openid)"
-        if let existing = sourceStore.sources.first(where: { $0.kind == .weizhujiao }) {
-            var updated = existing
-            updated.url = url
-            updated.needsLogin = false
-            sourceStore.update(updated)
-            readWeizhujiao(updated)
-        } else {
-            let created = WebSource(kind: .weizhujiao, url: url)
-            sourceStore.add(created)
-            readWeizhujiao(created)
-        }
-    }
-
-    private func firstWeizhujiaoURL(in text: String) -> String? {
-        guard let regex = try? NSRegularExpression(pattern: #"https?://[^\s，,。；;、）)】]+"#) else { return nil }
-        let nsText = text as NSString
-        for match in regex.matches(in: text, options: [], range: NSRange(location: 0, length: nsText.length)) {
-            let candidate = nsText.substring(with: match.range)
-            if candidate.contains("teachermate") && candidate.contains("openid=") {
-                return candidate
-            }
-        }
-        return nil
     }
 
     // MARK: - 电脑采集器
