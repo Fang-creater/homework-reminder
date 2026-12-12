@@ -126,10 +126,11 @@ enum CASLoginService {
         }
     }
 
-    /// 完整自动登录：填账号密码 → 识别验证码 → 提交。
+    /// 完整自动登录：填账号密码 → 识别验证码 → 提交 → 检查是否真的登录成功；失败自动换一张验证码再试。
     static func attemptAutoLogin(
         webView: WKWebView,
         credential: CredentialVault.Credential,
+        maxAttempts: Int = 2,
         completion: @escaping (Bool) -> Void
     ) {
         fill(webView: webView, username: credential.username, password: credential.password) { filled in
@@ -137,12 +138,86 @@ enum CASLoginService {
                 completion(false)
                 return
             }
-            fetchCaptchaImage(webView: webView) { image in
-                guard let image, let code = CaptchaOCR.recognize(image) else {
+            attemptCaptcha(
+                webView: webView,
+                credential: credential,
+                attempt: 1,
+                maxAttempts: maxAttempts,
+                completion: completion
+            )
+        }
+    }
+
+    private static func attemptCaptcha(
+        webView: WKWebView,
+        credential: CredentialVault.Credential,
+        attempt: Int,
+        maxAttempts: Int,
+        completion: @escaping (Bool) -> Void
+    ) {
+        fetchCaptchaImage(webView: webView) { image in
+            guard let image, let code = CaptchaOCR.recognize(image) else {
+                // 识别不出：刷新验证码重试；到达上限就交回用户手输
+                retryLogin(
+                    webView: webView,
+                    credential: credential,
+                    attempt: attempt,
+                    maxAttempts: maxAttempts,
+                    completion: completion
+                )
+                return
+            }
+
+            submit(webView: webView, captcha: code) { submitted in
+                guard submitted else {
                     completion(false)
                     return
                 }
-                submit(webView: webView, captcha: code, completion: completion)
+                // 等页面跳转/报错刷新后再看是否还在登录页
+                DispatchQueue.main.asyncAfter(deadline: .now() + 4.0) {
+                    let url = webView.url?.absoluteString ?? ""
+                    if !isLoginPage(url: url) {
+                        completion(true)
+                    } else {
+                        retryLogin(
+                            webView: webView,
+                            credential: credential,
+                            attempt: attempt,
+                            maxAttempts: maxAttempts,
+                            completion: completion
+                        )
+                    }
+                }
+            }
+        }
+    }
+
+    private static func retryLogin(
+        webView: WKWebView,
+        credential: CredentialVault.Credential,
+        attempt: Int,
+        maxAttempts: Int,
+        completion: @escaping (Bool) -> Void
+    ) {
+        guard attempt < maxAttempts else {
+            completion(false)
+            return
+        }
+        // 重新加载登录页换一张验证码，再填一次账号密码重试
+        webView.reload()
+        DispatchQueue.main.asyncAfter(deadline: .now() + 2.5) {
+            fill(webView: webView, username: credential.username, password: credential.password) { filled in
+                guard filled else {
+                    completion(false)
+                    return
+                }
+                attemptCaptcha(
+                    webView: webView,
+                    credential: credential,
+                    attempt: attempt + 1,
+                    maxAttempts: maxAttempts,
+                    completion: completion
+                )
             }
         }
     }

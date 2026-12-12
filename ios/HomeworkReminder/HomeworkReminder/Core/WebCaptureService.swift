@@ -119,7 +119,7 @@ final class WebCaptureService: NSObject, WKNavigationDelegate {
         urlString: String,
         sourceID: UUID? = nil,
         autoLogin: Bool = false,
-        timeout: TimeInterval = 40,
+        timeout: TimeInterval = 60,
         completion: @escaping (Result<WebPageSnapshot, Error>) -> Void
     ) {
         guard Thread.isMainThread else {
