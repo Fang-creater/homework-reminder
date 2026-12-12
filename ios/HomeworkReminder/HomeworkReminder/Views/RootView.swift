@@ -184,13 +184,15 @@ struct RootView: View {
     /// 外部链接（快捷指令/分享）里带的是微助教链接或 openid：直接建数据源 + 调接口读
     private func readWeizhujiao(openid: String) {
         let url = "https://v18.teachermate.cn/wechat-pro-ssr/student/homework?openid=\(openid)"
-        if let existing = WebSourceStore.shared.sources.first(where: { $0.kind == .weizhujiao }) {
+        if let existing = WebSourceStore.shared.sources.first(where: {
+            $0.kind == .weizhujiao && WeizhujiaoAPI.openid(fromText: $0.url) == openid
+        }) {
             var updated = existing
             updated.url = url
             updated.needsLogin = false
             WebSourceStore.shared.update(updated)
         } else {
-            WebSourceStore.shared.add(WebSource(kind: .weizhujiao, url: url))
+            WebSourceStore.shared.upsert(WebSource(kind: .weizhujiao, url: url))
         }
 
         toastCenter.show("正在读取微助教…")

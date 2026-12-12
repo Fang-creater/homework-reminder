@@ -130,6 +130,40 @@ final class WebSourceStore: ObservableObject {
         commit()
     }
 
+    /// 新增或合并：同一平台 + 同一链接/同一 openid 视为同一个数据源，避免重复条目。
+    @discardableResult
+    func upsert(_ source: WebSource) -> WebSource {
+        if let index = sources.firstIndex(where: { sameIdentity($0, source) }) {
+            var merged = sources[index]
+            merged.url = source.url
+            merged.name = source.name
+            merged.enabled = true
+            merged.needsLogin = false
+            merged.lastError = nil
+            sources[index] = merged
+            commit()
+            return merged
+        }
+        sources.append(source)
+        commit()
+        return source
+    }
+
+    /// 两个数据源是否指向同一个东西：微助教按 openid，其他按 URL。
+    private func sameIdentity(_ left: WebSource, _ right: WebSource) -> Bool {
+        guard left.kind == right.kind else { return false }
+        if left.kind == .weizhujiao {
+            let leftOpenid = WeizhujiaoAPI.openid(fromText: left.url)
+            let rightOpenid = WeizhujiaoAPI.openid(fromText: right.url)
+            if let leftOpenid, let rightOpenid {
+                return leftOpenid == rightOpenid
+            }
+        }
+        let leftURL = left.url.trimmingCharacters(in: .whitespacesAndNewlines)
+        let rightURL = right.url.trimmingCharacters(in: .whitespacesAndNewlines)
+        return !leftURL.isEmpty && leftURL == rightURL
+    }
+
     func update(_ source: WebSource) {
         guard let index = sources.firstIndex(where: { $0.id == source.id }) else { return }
         sources[index] = source
@@ -183,6 +217,26 @@ final class WebSourceStore: ObservableObject {
         defer { isLoading = false }
         guard let data = try? Data(contentsOf: fileURL),
               let decoded = try? JSONDecoder().decode([WebSource].self, from: data) else { return }
-        sources = decoded
+
+        // 迁移：历史数据里可能有重复的微助教数据源（同 openid），合并掉。
+        var unique: [WebSource] = []
+        for item in decoded {
+            if let index = unique.firstIndex(where: { sameIdentity($0, item) }) {
+                var merged = unique[index]
+                merged.enabled = merged.enabled || item.enabled
+                if let last = item.lastSync,
+                   merged.lastSync == nil || last > (merged.lastSync ?? .distantPast) {
+                    merged.lastSync = last
+                }
+                merged.lastImported = max(merged.lastImported, item.lastImported)
+                unique[index] = merged
+            } else {
+                unique.append(item)
+            }
+        }
+        sources = unique
+        if unique.count != decoded.count {
+            save()
+        }
     }
 }

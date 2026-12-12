@@ -440,6 +440,11 @@ struct WebSourceListView: View {
         let hasURL = !source.url.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
         let hasSuggested = !source.kind.suggestedURL.isEmpty
         if hasURL || hasSuggested {
+            // 上次已判定登录失效：旧 Cookie 可能属于别的账号，先清掉再进登录页，
+            // 否则 CAS 会直接复用旧会话，输新账号也没用。
+            if source.kind == .wecom && source.needsLogin {
+                CookieVault.shared.clearCookies(containing: ["pass.hust.edu.cn", "smartcourse.hust.edu.cn"])
+            }
             sheet = .login(source)
         } else {
             // 还没有地址，先去编辑。

@@ -416,9 +416,8 @@ struct WebSourceEditorView: View {
 
         switch mode {
         case .create:
-            let source = WebSource(kind: kind, url: finalURL)
-            sourceStore.add(source)
-            sourceID = source.id
+            let stored = sourceStore.upsert(WebSource(kind: kind, url: finalURL))
+            sourceID = stored.id
         case .edit(let source):
             var updated = source
             updated.url = finalURL
@@ -430,17 +429,41 @@ struct WebSourceEditorView: View {
             sourceID = source.id
         }
 
-        if kind == .wecom, !username.trimmingCharacters(in: .whitespaces).isEmpty,
-           !password.isEmpty {
+        let newUsername = username.trimmingCharacters(in: .whitespaces)
+        let previous = CredentialVault.shared.credential(for: sourceID)
+
+        if kind == .wecom, !newUsername.isEmpty, !password.isEmpty {
             CredentialVault.shared.save(
-                CredentialVault.Credential(username: username.trimmingCharacters(in: .whitespaces), password: password),
+                CredentialVault.Credential(username: newUsername, password: password),
                 for: sourceID
             )
+
+            // 账号密码变了：必须把旧账号的登录态清掉，否则 CAS 会直接复用旧会话，
+            // 抓到的还是上一个账号的作业。
+            let changed = previous?.username != newUsername || previous?.password != password
+            if changed {
+                CookieVault.shared.clearCookies(containing: Self.platformDomains)
+                markNeedsLogin(sourceID)
+            }
         } else {
             CredentialVault.shared.delete(for: sourceID)
+            if previous != nil {
+                CookieVault.shared.clearCookies(containing: Self.platformDomains)
+                markNeedsLogin(sourceID)
+            }
         }
 
         dismiss()
+    }
+
+    private static let platformDomains = ["pass.hust.edu.cn", "smartcourse.hust.edu.cn"]
+
+    private func markNeedsLogin(_ id: UUID) {
+        guard var updated = sourceStore.sources.first(where: { $0.id == id }) else { return }
+        updated.needsLogin = true
+        updated.lastError = nil
+        updated.lastDebugText = nil
+        sourceStore.update(updated)
     }
 
     private func deleteSource() {

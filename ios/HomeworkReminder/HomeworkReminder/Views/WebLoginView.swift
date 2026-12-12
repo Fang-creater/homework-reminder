@@ -103,6 +103,20 @@ struct WebLoginView: View {
 
                 Spacer()
 
+                if source.kind != .weizhujiao {
+                    Menu {
+                        Button {
+                            switchAccount()
+                        } label: {
+                            Label("切换账号（先退出旧登录态）", systemImage: "person.crop.circle.badge.xmark")
+                        }
+                    } label: {
+                        Image(systemName: "ellipsis.circle")
+                            .font(.system(size: 19, weight: .regular))
+                            .foregroundColor(Theme.ink2)
+                    }
+                }
+
                 Button(action: captureCurrentPage) {
                     HStack(spacing: 6) {
                         if isCapturing {
@@ -163,6 +177,26 @@ struct WebLoginView: View {
     }
 
     // MARK: - 登录页自动填写 / 自动登录
+
+    /// 换了账号（或想换回自己账号）：先清掉 CAS / 课程平台的登录 Cookie，再重新打开登录页。
+    /// 不清的话 CAS 会复用旧会话，输什么账号都还是旧账号。
+    private func switchAccount() {
+        CookieVault.shared.clearCookies(containing: ["pass.hust.edu.cn", "smartcourse.hust.edu.cn", "hust.edu.cn"])
+
+        var updated = sourceStore.sources.first(where: { $0.id == source.id }) ?? source
+        updated.needsLogin = true
+        updated.lastError = nil
+        updated.lastDebugText = nil
+        sourceStore.update(updated)
+
+        didAutoAttempt = false
+        loginHint = "已退出旧账号，请用要用的账号重新登录"
+
+        let target = source.kind.suggestedURL.isEmpty ? source.url : source.kind.suggestedURL
+        if let url = URL(string: target) {
+            model.webView.load(URLRequest(url: url))
+        }
+    }
 
     private func handleNavigation(_ url: URL) {
         let address = url.absoluteString

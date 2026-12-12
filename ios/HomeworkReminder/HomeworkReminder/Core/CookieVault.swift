@@ -97,6 +97,44 @@ final class CookieVault {
         SecItemDelete(query as CFDictionary)
     }
 
+    /// 清掉指定域名（子串匹配）的 Cookie：切换账号 / 退出登录时用。
+    ///
+    /// 只清 Cookie 不够：WKWebView 恢复登录态靠 Cookie，但 Keychain 里还有旧快照，
+    /// 所以清完要把快照一起过滤掉，否则下次启动又把旧账号 Cookie 写回来。
+    func clearCookies(containing domainParts: [String], completion: (() -> Void)? = nil) {
+        WKWebsiteDataStore.default().httpCookieStore.getAllCookies { [weak self] cookies in
+            guard let self else {
+                completion?()
+                return
+            }
+            let store = WKWebsiteDataStore.default().httpCookieStore
+            let normalized = domainParts.map { $0.lowercased() }
+            let targets = cookies.filter { cookie in
+                let domain = cookie.domain.lowercased()
+                return normalized.contains { domain.contains($0) }
+            }
+
+            let group = DispatchGroup()
+            for cookie in targets {
+                group.enter()
+                store.delete(cookie) { group.leave() }
+            }
+
+            if let data = self.loadData(),
+               var items = (try? JSONSerialization.jsonObject(with: data)) as? [[String: Any]] {
+                items.removeAll { item in
+                    let domain = (item["domain"] as? String ?? "").lowercased()
+                    return normalized.contains { domain.contains($0) }
+                }
+                if let newData = try? JSONSerialization.data(withJSONObject: items) {
+                    self.saveData(newData)
+                }
+            }
+
+            group.notify(queue: .main) { completion?() }
+        }
+    }
+
     // MARK: - 转换
 
     private func makeCookie(_ item: [String: Any]) -> HTTPCookie? {
