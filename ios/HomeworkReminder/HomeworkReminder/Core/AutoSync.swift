@@ -141,7 +141,7 @@ final class SyncCoordinator: ObservableObject {
                     WebSourceStore.shared.recordSync(
                         source.id,
                         imported: 0,
-                        error: "识别到 \(snapshot.items.count) 条候选，但没解析出截止时间",
+                        error: "识别到 \(snapshot.items.count) 条候选，但没解析出标题/截止时间",
                         needsLogin: false,
                         debug: debug
                     )
@@ -203,8 +203,8 @@ final class SyncCoordinator: ObservableObject {
             let parsed = AssignmentParser.parse(text, defaultSource: source.kind.taskSource)
             if parsed.isEmpty {
                 // 平台上没有截止时间的作业：解析器拿不到日期，但这一行明显是作业，照样收。
-                if AssignmentParser.looksLikeHomework(text) {
-                    let identity = AssignmentParser.identity(from: text)
+                if AssignmentParser.looksLikeHomework(text),
+                   let identity = AssignmentParser.identityWithoutDeadline(from: text) {
                     remotes.append(RemoteAssignment(
                         title: identity.title,
                         course: identity.course,

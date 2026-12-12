@@ -29,6 +29,7 @@ FIXTURES = [
     ("课程平台 · 作业列表（表格）", ROOT / "tools" / "fixtures" / "course-platform.html"),
     ("课程平台 · 倒计时格式（剩余X小时）", ROOT / "tools" / "fixtures" / "hust-countdown.html"),
     ("SPA · 只有接口 JSON（当前失败场景）", ROOT / "tools" / "fixtures" / "spa-homework.html"),
+    ("课程平台 · 无截止日期的列表", ROOT / "tools" / "fixtures" / "course-platform-nodeadline.html"),
 ]
 EDGE_CANDIDATES = [
     r"C:\Program Files (x86)\Microsoft\Edge\Application\msedge.exe",
@@ -179,6 +180,17 @@ def main() -> None:
                 statuses = {str(item.get("status", "")) for item in items}
                 if "submitted" not in statuses:
                     print("  ✗ 没有识别出「已提交/已完成」状态")
+                    failures += 1
+                print(f"  状态集合：{sorted(statuses)}")
+
+            if fixture.name == "course-platform-nodeadline.html":
+                # 没有任何截止日期的表格行也要提取出来，交给 App 归到「无截止日期」分组
+                if len(items) < 5:
+                    print(f"  ✗ 无截止日期页面应提取 5 条，实际 {len(items)} 条")
+                    failures += 1
+                statuses = {str(item.get("status", "")) for item in items}
+                if "pending" not in statuses or "submitted" not in statuses:
+                    print(f"  ✗ 状态识别不完整：{sorted(statuses)}")
                     failures += 1
                 print(f"  状态集合：{sorted(statuses)}")
     finally:

@@ -503,7 +503,8 @@ struct WebSourceListView: View {
 
     private func syncMessage(_ summary: SyncSummary) -> String {
         if !summary.failed.isEmpty {
-            return "部分数据源需要重新登录"
+            let needsLogin = sourceStore.sources.contains { $0.needsLogin }
+            return needsLogin ? "部分数据源需要重新登录" : "部分数据源没读成功，点开看原因"
         }
         if summary.totalImported > 0 && summary.completed > 0 {
             return "新增 \(summary.totalImported) 项，标记完成 \(summary.completed) 项"

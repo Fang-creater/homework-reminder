@@ -80,15 +80,23 @@ enum AssignmentParser {
         return (title, course)
     }
 
+    /// 平台上的行没有截止日期时：补一个占位截止时间交给解析器拆标题/课程，再丢弃日期。
+    /// 例如「第四章课后作业 未提交 《计算机通信与网络》」→ title=第四章课后作业, course=计算机通信与网络。
+    static func identityWithoutDeadline(from text: String) -> (title: String, course: String)? {
+        let probe = text + "\n截止时间：2099-12-31 23:59"
+        guard let first = parse(probe).first else { return nil }
+        let title = first.title.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard title != "未命名作业", (2...40).contains(title.count) else { return nil }
+        return (title, first.course)
+    }
+
     /// 这行文本看起来像作业吗？（用于平台上没有截止日期的条目兜底）
     static func looksLikeHomework(_ text: String) -> Bool {
         let keywords = ["作业", "实验", "报告", "习题", "练习", "测验", "任务", "论文", "训练"]
         guard text.count >= 4, text.count <= 300 else { return false }
         guard keywords.contains(where: { text.contains($0) }) else { return false }
         guard !isStatusOnly(text) else { return false }
-        let identity = identity(from: text)
-        let title = identity.title.trimmingCharacters(in: .whitespacesAndNewlines)
-        return title != "未命名作业" && title.count >= 2 && title.count <= 40
+        return identityWithoutDeadline(from: text) != nil
     }
 
     // MARK: - 组装单项

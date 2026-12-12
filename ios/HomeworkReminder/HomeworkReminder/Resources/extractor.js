@@ -14,6 +14,10 @@
   "use strict";
 
   var DATE_RE = /(截止|截至|ddl|deadline|提交截止|提交时间|提交日期|结束时间|开始时间|月\s*\d{1,2}\s*日|\d{4}\s*[-/.年]\s*\d{1,2}\s*[-/.月]\s*\d{1,2}|\d{1,2}\s*[-/]\s*\d{1,2}|\d{1,2}\s*[:：]\s*\d{2}|今天|明天|后天|剩余|还剩|倒计时)/i;
+  // 没有截止日期的作业行（例如课程平台「全部作业」列表）：靠关键词 + 状态词识别
+  var HOMEWORK_RE = /(作业|实验|报告|习题|练习|测验|任务|论文|训练)/;
+  var STATUS_RE = /(未提交|已提交|已完成|待批阅|已批阅|已超时|已公布成绩|补交|已评分)/;
+  var ROW_CLASS_RE = /(row|item|list|task|work)/i;
 
   function normalize(text) {
     return String(text || "")
@@ -41,6 +45,12 @@
 
   /** 从命中日期的节点向上收敛到「一张卡片」，但不越过列表容器。 */
   function cardOf(el) {
+    // 表格行 / 列表行本身就是一条记录，不要再往上爬到整张表
+    var className = typeof el.className === "string" ? el.className : "";
+    if (el.tagName === "TR" || el.tagName === "LI" || el.getAttribute("role") === "row" || ROW_CLASS_RE.test(className)) {
+      return el;
+    }
+
     var node = el;
     var guard = 0;
     while (node && node.parentElement && guard < 4) {
@@ -96,14 +106,37 @@
       if (!isVisible(el)) continue;
       var text = textOf(el);
       if (text.length < 4 || text.length > 260) continue;
-      if (!DATE_RE.test(text)) continue;
+
+      var hasDate = DATE_RE.test(text);
+      if (!hasDate) {
+        // 没有截止日期也收：必须是「作业行」——有作业关键词 + 状态词，且是行级元素，
+        // 并且不能是包住多行的容器。
+        var className = typeof el.className === "string" ? el.className : "";
+        var rowLike = el.tagName === "TR" || el.tagName === "LI"
+          || el.getAttribute("role") === "row" || ROW_CLASS_RE.test(className);
+        if (!rowLike) continue;
+        if (!HOMEWORK_RE.test(text) || !STATUS_RE.test(text)) continue;
+        if (text.length > 160) continue;
+
+        var containerHit = false;
+        for (var k = 0; k < el.children.length; k += 1) {
+          var childText = textOf(el.children[k]);
+          if (childText.length > 40 && HOMEWORK_RE.test(childText)) {
+            containerHit = true;
+            break;
+          }
+        }
+        if (containerHit) continue;
+      }
 
       // 只要「叶子级」候选：子元素里再没有日期命中，否则交给子元素
       var descendantHit = false;
-      for (var j = 0; j < el.children.length; j += 1) {
-        if (DATE_RE.test(textOf(el.children[j]))) {
-          descendantHit = true;
-          break;
+      if (hasDate) {
+        for (var j = 0; j < el.children.length; j += 1) {
+          if (DATE_RE.test(textOf(el.children[j]))) {
+            descendantHit = true;
+            break;
+          }
         }
       }
       if (descendantHit) continue;

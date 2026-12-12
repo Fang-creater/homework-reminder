@@ -372,10 +372,19 @@ if (isMain && process.argv[2] === "--items") {
   let ok = 0;
   let fail = 0;
   for (const item of payload.items || []) {
-    const parsed = parse(item.text || "");
+    const text = String(item.text || "");
+    const parsed = parse(text);
     if (!parsed.length) {
+      // 平台上没有截止日期的行：补一个占位日期，借解析器拆出标题/课程（与 App 兜底一致）
+      const probe = parse(text + "\n截止时间：2099-12-31 23:59");
+      const first = probe[0];
+      if (first && first.title && first.title !== "未命名作业") {
+        ok += 1;
+        console.log(`  → [无截止日期] 《${first.title}》 课程=${first.course || "-"}`);
+        continue;
+      }
       fail += 1;
-      console.log("  ✗ 未能识别:", String(item.text || "").replace(/\n/g, " / ").slice(0, 90));
+      console.log("  ✗ 未能识别:", text.replace(/\n/g, " / ").slice(0, 90));
       continue;
     }
     ok += 1;

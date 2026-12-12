@@ -312,8 +312,7 @@ struct WebLoginView: View {
     private func handleCapture(_ snapshot: WebPageSnapshot) {
         let doneRemotes = snapshot.items.compactMap { item -> RemoteAssignment? in
             guard item.remoteStatus.isDoneOnPlatform else { return nil }
-            let identity = AssignmentParser.identity(from: item.text)
-            guard identity.title != "未命名作业" else { return nil }
+            guard let identity = AssignmentParser.identityWithoutDeadline(from: item.text) else { return nil }
             return RemoteAssignment(
                 title: identity.title,
                 course: identity.course,
@@ -327,9 +326,9 @@ struct WebLoginView: View {
         let openEndedRemotes = snapshot.items.compactMap { item -> RemoteAssignment? in
             guard !item.remoteStatus.isDoneOnPlatform else { return nil }
             let text = item.text.trimmingCharacters(in: .whitespacesAndNewlines)
-            guard AssignmentParser.looksLikeHomework(text) else { return nil }
-            guard AssignmentParser.parse(text, defaultSource: source.kind.taskSource).isEmpty else { return nil }
-            let identity = AssignmentParser.identity(from: text)
+            guard AssignmentParser.looksLikeHomework(text),
+                  AssignmentParser.parse(text, defaultSource: source.kind.taskSource).isEmpty,
+                  let identity = AssignmentParser.identityWithoutDeadline(from: text) else { return nil }
             return RemoteAssignment(
                 title: identity.title,
                 course: identity.course,
