@@ -146,6 +146,9 @@ struct AssignmentDetailView: View {
     }
 
     private func reminderDescription(_ assignment: Assignment) -> String {
+        guard assignment.deadline != nil else {
+            return "无截止日期，不排提醒"
+        }
         guard !assignment.reminders.isEmpty else {
             return "未设置提醒，点下方标签添加"
         }

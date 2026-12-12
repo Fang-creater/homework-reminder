@@ -8,11 +8,9 @@ struct SyncSummary {
     /// 平台显示已提交 → App 自动标记完成的条数
     var completed = 0
     var failed: [String] = []
-    var attempted = 0
     var date = Date()
 
     var totalImported: Int { webImported + bridgeImported }
-    var isEmpty: Bool { totalImported == 0 && completed == 0 && failed.isEmpty }
 }
 
 /// 统一调度「读取数据源 + 桥接 + 重排通知」。
@@ -20,7 +18,6 @@ final class SyncCoordinator: ObservableObject {
     static let shared = SyncCoordinator()
 
     @Published private(set) var isSyncing = false
-    @Published private(set) var lastSummary: SyncSummary?
 
     private var isRunning = false
 
@@ -53,7 +50,6 @@ final class SyncCoordinator: ObservableObject {
 
         var summary = SyncSummary()
         let sources = WebSourceStore.shared.enabledSources
-        summary.attempted = sources.count
         runWebSources(sources, index: 0, summary: summary, completion: completion)
     }
 
@@ -180,7 +176,7 @@ final class SyncCoordinator: ObservableObject {
     private func importItems(
         _ items: [CapturedItem],
         source: WebSource
-    ) -> (imported: Int, parsed: Int, updated: Int, completed: Int, recognized: Int) {
+    ) -> (imported: Int, updated: Int, completed: Int, recognized: Int) {
         var remotes: [RemoteAssignment] = []
 
         for item in items.prefix(80) {
@@ -226,8 +222,7 @@ final class SyncCoordinator: ObservableObject {
         }
 
         let outcome = AssignmentStore.shared.reconcile(remotes, source: source.kind.taskSource)
-        let parsedCount = remotes.filter { $0.deadline != nil && !$0.status.isDoneOnPlatform }.count
-        return (outcome.imported, parsedCount, outcome.updated, outcome.completed, remotes.count)
+        return (outcome.imported, outcome.updated, outcome.completed, remotes.count)
     }
 
     // MARK: - 桥接
@@ -254,7 +249,6 @@ final class SyncCoordinator: ObservableObject {
 
     private func finish(_ summary: SyncSummary, completion: ((SyncSummary) -> Void)?) {
         AppSettings.shared.lastAutoSync = summary.date
-        lastSummary = summary
         isSyncing = false
         isRunning = false
         NotificationCoordinator.reschedule()

@@ -13,7 +13,7 @@
 
 | 目录 | 内容 | 状态 |
 |---|---|---|
-| `prototype/` | 可交互 HTML 原型（单文件，双击即开），10 个状态可截图 | ✅ |
+| `prototype/` | 可交互 HTML 原型（单文件，双击即开），10 个状态可截图。注意：原型停留在 v3 设计，当前 App 以 `ios/` 代码为准 | ✅ |
 | `ios/` | 真正的 iOS App（SwiftUI，单 target，无第三方依赖） | ✅ 源码完整，需 Xcode 编译 |
 | `bridge/` | PC 采集器（Playwright 长会话登录 + 12 小时抓取）与参考 HTTP 服务 | ✅ |
 | `docs/DESIGN.md` | 视觉与交互规范 | ✅ |

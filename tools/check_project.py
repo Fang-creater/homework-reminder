@@ -202,7 +202,7 @@ core_api = {
     "Formatting": ["static func deadlineText(", "static func countdown(", "static func countdownShort(",
                    "static func reminderSummary(", "static func reminderList(", "static func todayHeader(",
                    "static func completedText(", "static let dateTimeFormatter"],
-    "WebSourceStore": ["func add(", "func update(", "func delete(id:", "func setEnabled(", "func recordSync(",
+    "WebSourceStore": ["func upsert(", "func update(", "func delete(id:", "func setEnabled(", "func recordSync(",
                        "var enabledSources"],
     "SyncCoordinator": ["static let shared", "func syncNow(", "func syncIfDue("],
     "BackgroundSync": ["static func register()", "static func scheduleNext()"],

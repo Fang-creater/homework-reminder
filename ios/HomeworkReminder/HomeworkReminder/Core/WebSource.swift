@@ -125,11 +125,6 @@ final class WebSourceStore: ObservableObject {
         sources.filter { $0.enabled }
     }
 
-    func add(_ source: WebSource) {
-        sources.append(source)
-        commit()
-    }
-
     /// 新增或合并：同一平台 + 同一链接/同一 openid 视为同一个数据源，避免重复条目。
     @discardableResult
     func upsert(_ source: WebSource) -> WebSource {

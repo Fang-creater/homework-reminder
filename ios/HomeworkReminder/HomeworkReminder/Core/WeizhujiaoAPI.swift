@@ -7,10 +7,11 @@ import Foundation
 ///   GET https://v18.teachermate.cn/wechat-api/v1/homework?courseId=<id>
 /// 返回：
 ///   courses: [{ id, name, code, teacherName, count, homeworkCount }]
-///   homeworkList: [{ id, name, type, deadline(ISO), status }]
-///   status: 1 未完成 / 3 已超时 / 6 已评分（其余视为已结束）
+///   homeworkList: [{ id, name, type, deadline(ISO，可能为空), status }]
+///   status: 1 未完成 / 2 被打回 / 3 已超时 / 4-5 已提交 / 6,8 已评分 / 7 补交中
 ///
-/// openid 有效期约 1~2 小时，过期后接口返回 401「登录信息失效」，需要重新从微信复制学生端链接。
+/// 任意带 openid 的 v18 页面链接都行（我的作业 / 天天快答 / 签到页），从 URL 或裸 32 位里取。
+/// openid 有效期几小时到一天，过期后接口返回 401「登录信息失效」，需要重新从微信复制链接。
 enum WeizhujiaoAPI {
 
     enum APIError: LocalizedError {

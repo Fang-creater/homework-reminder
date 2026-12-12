@@ -104,8 +104,13 @@ final class NotificationManager: NSObject, UNUserNotificationCenterDelegate {
     /// 通知里点「稍后 1 小时」：一小时后再弹一次，不进入 App。
     func snooze(_ assignment: Assignment, afterMinutes minutes: Int) {
         let content = UNMutableNotificationContent()
-        content.title = "「\(assignment.title)」\(Formatting.countdownShort(assignment.deadline))"
-        content.body = "\(Formatting.deadlineText(assignment.deadline)) 截止 · \(assignment.source.displayName)"
+        if assignment.deadline != nil {
+            content.title = "「\(assignment.title)」\(Formatting.countdownShort(assignment.deadline))"
+            content.body = "\(Formatting.deadlineText(assignment.deadline)) 截止 · \(assignment.source.displayName)"
+        } else {
+            content.title = "「\(assignment.title)」稍后提醒"
+            content.body = "无截止日期 · \(assignment.source.displayName)"
+        }
         content.categoryIdentifier = Self.categoryIdentifier
         content.threadIdentifier = assignment.id.uuidString
         content.userInfo = ["assignmentID": assignment.id.uuidString]
